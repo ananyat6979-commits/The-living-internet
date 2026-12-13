@@ -2,7 +2,7 @@
 
 *Somewhere, something is being built.*
 
-A scroll-driven data documentary about public human activity on GitHub. It updates itself from real data, costs nothing to run, and **refuses to say anything the data can't back up.**
+A scroll-driven data documentary about public human activity on GitHub. A scheduled pipeline processes GH Archive data, and the site links its stories to observed events.
 
 It is not a GitHub dashboard. It has no leaderboard and no productivity score. It follows one repository at a time through silence, return, surge or branching, and lets you ask, under every sentence, *how do we know?*
 
@@ -10,16 +10,16 @@ It is not a GitHub dashboard. It has no leaderboard and no productivity score. I
 
 | | Status |
 |---|---|
-| Pipeline logic (ledger, detectors, claims, publish, pulse, store) | Built. **33 tests pass** on Python 3.10, 3.11, 3.12 and 3.13, on synthetic GH-Archive-shaped files, plus real GH-Archive-shaped free-text edge cases. Confirmed against one real hour of GH Archive on Windows. |
-| Front-end (story, world, time, graveyard, archive, method) | Built. **33 tests pass** in jsdom. Production build ≈ 14 KB gzipped JS. |
-| Workflow | Written and YAML-validated. **Never run on GitHub.** |
-| **Against real GH Archive files** | **Never run.** The author's sandbox could not reach `data.gharchive.org`. The URL, file format and field names follow GH Archive's documentation. Expect first-contact surprises; the first backfill is the real test. |
+| Pipeline logic (ledger, detectors, claims, publish, pulse, store) | The scheduled build ran 34 Python tests with synthetic archive fixtures and recorded input-shape regressions. |
+| Front-end (story, world, time, graveyard, archive, method) | The scheduled build ran 36 frontend tests in jsdom and produced about 15 KB of gzipped JavaScript. |
+| Workflow | The scheduled [build and data publication](https://github.com/ananyat6979-commits/The-living-internet/actions/workflows/update-and-deploy.yml) run on GitHub. Public Pages deployment currently fails at the deployment step. |
+| Real GH Archive data | The workflow validates and publishes real-data JSON to the [`data` branch](https://github.com/ananyat6979-commits/The-living-internet/tree/data). Daily stories require a complete, valid day. |
 | Visual design in a real browser | **Never seen by the author.** No browser was available. DOM behaviour is tested; how it *looks* and *feels*, especially the canvas, scroll pacing and mobile layout, needs your eyes. |
 | Demo data | Produced by the real pipeline from invented input, and stamped `synthetic: true`. The UI shows a banner; CI refuses to deploy it. |
 
 ## Quick start (Windows PowerShell, VS Code)
 
-Extract the zip into a **new, empty folder** (not over an older copy). Open that folder in VS Code; it must contain `setup.ps1`, `site` and `pipeline`. In the VS Code terminal:
+Open the repository root, which contains `setup.ps1`, `site` and `pipeline`. Run the following in PowerShell.
 
 ```powershell
 .\setup.ps1
