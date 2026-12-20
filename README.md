@@ -6,6 +6,14 @@ A scroll-driven data documentary about public human activity on GitHub. A schedu
 
 It is not a GitHub dashboard. It has no leaderboard and no productivity score. It follows one repository at a time through silence, return, surge or branching, and lets you ask, under every sentence, *how do we know?*
 
+## Start here
+
+| If you want to… | Open |
+| --- | --- |
+| Explore the documentary on your machine | [Local demo setup](#quick-start-windows-powershell-vs-code) |
+| Inspect what a real day produces | [Published data](https://github.com/ananyat6979-commits/The-living-internet/tree/data) · [December 11 build](https://github.com/ananyat6979-commits/The-living-internet/actions/runs/48931103917) |
+| Trace a story from public events through to the interface | [Architecture](docs/architecture.md) · [Pipeline](pipeline) · [Frontend](site) |
+
 ## What is real, and what is not (read this first)
 
 | | Status |
