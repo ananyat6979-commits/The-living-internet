@@ -76,7 +76,7 @@ def build_growth(r, day):
         f"That is {fmt_fold(r['fold'])} its usual level, {fmt_int(r['excess'])} events above it.",
         "fold", round(float(r["fold"]), 2), "×", _ev("events / max(baseline_mean, 0.5)", day, rid))
     c["peer"] = Claim(f"gro:{rid}:peer", "derived",
-        f"Among the {fmt_int(r['peer_n'])} repositories of similar size that day, it ranked above {r['peer_percentile']*100:.1f}%.",
+        f"It had more events that day than {fmt_int(r['peers_below'])} of the {fmt_int(r['peer_n'])} other repositories in the same activity band.",
         "peer_percentile", round(float(r["peer_percentile"]), 4), "fraction", _ev("same log10(events) band", day, rid))
     c["interp"] = Claim(f"gro:{rid}:interp", "interpretation", "This looks unusual for this repository, and for repositories its size.")
     c["unknown"] = Claim(f"gro:{rid}:unk", "unknown",

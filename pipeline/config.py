@@ -24,7 +24,8 @@ class Method:
     # --- growth / spike ---
     min_fold: float = 4.0
     min_absolute_excess: int = 30
-    min_percentile: float = 0.995       # vs comparable repo-days
+    min_percentile: float = 0.995       # share of OTHER repos in the same activity band that day with fewer events
+    min_peers: int = 20                 # fewer other repos than this and the percentile means nothing
     # --- resurrection ---
     resurrection_min_silent_days: int = 60   # observed-silent gap before today
     resurrection_min_prior_active_days: int = 5

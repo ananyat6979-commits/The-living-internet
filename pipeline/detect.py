@@ -9,8 +9,8 @@ Key correctness properties
   missing repo-days counted as 0 (not skipped).
 * A repo needs enough ledger COVERAGE before we judge it (warm-up guard). Without
   history we say so; we never invent a baseline.
-* Percentile is computed against repo-days of comparable scale (same log10 event band),
-  not against all repos. "Unusual for a repo like this", not "bigger than a tiny repo".
+* Percentile is computed against the OTHER repos of comparable scale that day (same log10 event band),
+  not against all repos, and a repo below METHOD.min_percentile is never a growth story. "Unusual for a repo like this", not "bigger than a tiny repo".
 """
 from __future__ import annotations
 import duckdb
@@ -68,17 +68,19 @@ def growth(con, day: str) -> list[dict]:
         FROM today t LEFT JOIN win w USING (repo_id)
         WHERE t.events >= {M.min_events_today} AND t.actors >= {M.min_distinct_actors_today}
           AND {cov_expr(day)} >= {M.min_baseline_days_observed}
-    ), peers AS (
-        SELECT band, count(*) AS n, quantile_cont(events, {M.min_percentile}) AS p_cut
-        FROM scored GROUP BY band
+    ), ranked AS (
+        SELECT *, count(*) OVER (PARTITION BY band) - 1               AS peer_n,
+               rank() OVER (PARTITION BY band ORDER BY events) - 1    AS peers_below
+        FROM scored
     )
-    SELECT s.*, p.n AS peer_n, p.p_cut,
+    SELECT s.*,
            s.events / greatest(s.baseline_mean, 0.5)                    AS fold,
            s.events - s.baseline_mean                                   AS excess,
-           (SELECT count(*) FROM scored x WHERE x.band = s.band AND x.events <= s.events) * 1.0
-               / p.n                                                    AS peer_percentile
-    FROM scored s JOIN peers p USING (band)
+           s.peers_below * 1.0 / s.peer_n                               AS peer_percentile
+    FROM ranked s
     WHERE s.active_days >= 3
+      AND s.peer_n >= {M.min_peers}
+      AND s.peers_below >= {M.min_percentile} * s.peer_n
       AND s.events / greatest(s.baseline_mean, 0.5) >= {M.min_fold}
       AND s.events - s.baseline_mean >= {M.min_absolute_excess}
     ORDER BY excess DESC, s.repo_id LIMIT 60

@@ -285,3 +285,24 @@ def test_a_long_gap_that_is_mostly_unobserved_is_not_a_resurrection(env):
     backfill(env)
     _drop_days([(TARGET - timedelta(days=i)).isoformat() for i in range(1, 60)])
     assert detect.resurrection(_detect_con(env), T) == []
+
+
+def test_growth_must_clear_the_published_percentile_and_never_ranks_against_itself(env, monkeypatch):
+    from pipeline import detect
+    backfill(env)
+    con = _detect_con(env)
+    row = next(r for r in detect.growth(con, T) if r["repo_name"] == "spike/proj")
+    assert row["peers_below"] == row["peer_n"] == 25                    # 24 steady repos and one bot mix, itself excluded
+    con.execute("CREATE OR REPLACE TABLE l AS SELECT * FROM ledger")
+    con.execute(f"UPDATE l SET events = 500 WHERE repo_name = 'peer/steady0' AND day = CAST('{T}' AS DATE)")
+    con.execute("CREATE OR REPLACE VIEW ledger AS SELECT * FROM l")
+    assert "spike/proj" not in {r["repo_name"] for r in detect.growth(con, T)}      # 24 of 25 is 96%
+
+
+def test_growth_needs_enough_peers_for_a_percentile(env):
+    from pipeline import detect
+    backfill(env)
+    con = _detect_con(env)
+    con.execute("CREATE OR REPLACE TABLE l AS SELECT * FROM ledger WHERE repo_name IS NULL OR repo_name NOT LIKE 'peer/%'")
+    con.execute("CREATE OR REPLACE VIEW ledger AS SELECT * FROM l")
+    assert detect.growth(con, T) == []
