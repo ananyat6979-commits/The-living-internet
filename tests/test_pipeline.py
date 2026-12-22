@@ -331,6 +331,19 @@ def test_a_late_day_joins_the_archive_without_replacing_the_front_page(env):
     assert dates == [T, late]
 
 
+def test_a_late_day_also_joins_the_history(env):
+    import shutil
+    from datetime import timedelta
+    backfill(env)
+    late = (TARGET - timedelta(days=3)).isoformat()
+    shutil.rmtree(ledger.LEDGER_DIR / f"day={late}")
+    run.process_day(T, fake_source(env, T), out=env["out"])
+    history = [d["date"] for d in json.loads((env["out"] / "history.json").read_text())["days"]]
+    assert late not in history and history[-1] == T
+    run.process_day(late, fake_source(env, late), out=env["out"])
+    assert [d["date"] for d in json.loads((env["out"] / "history.json").read_text())["days"]] == sorted([*history, late])
+
+
 def test_a_break_in_upstream_volume_holds_the_story_and_is_published(env):
     backfill(env)
     spec = {k: v for k, v in spec_for(T).items() if not k.startswith("peer/")}
@@ -365,3 +378,20 @@ def test_newcomer_query_drops_lure_names(env):
     con.execute("CREATE OR REPLACE VIEW ledger AS SELECT * FROM l")
     names = {r["repo_name"] for r in detect.newcomers(con, T)}
     assert "new/honest-tool" in names and "new/office-activator" not in names
+
+
+@pytest.mark.parametrize("name", ["acme-commits/tool", "best-of/merged-failover", "dead-simple/top-europe"])
+def test_a_repository_name_is_never_checked_as_our_wording(name):
+    """Regression: an account whose name ends in '-commits' stopped a whole run, story and deploy included."""
+    from pipeline import claims, stories
+    r = {"repo_id": 7, "repo_name": name, "events": 40, "actors": 5, "pushes": 9, "pull_requests": 3, "issues": 2, "comments": 1,
+         "silent_days": 60, "unobserved_days": 0, "prior_active_days": 12, "prior_peak": 30, "repo_creates": 1,
+         "baseline_days_used": 28, "baseline_mean": 2.0, "fold": 20.0, "excess": 38, "peers_below": 99, "peer_n": 100, "peer_percentile": 0.99,
+         "forks": 25, "fork_mean": 1.0}
+    built = [stories.build_resurrection(r, T), stories.build_growth(r, T), stories.build_fork(r, T),
+             stories.build_newcomer(r, T, True), stories.build_newcomer(r, T, False)]
+    for story_claims, _beats in built:
+        assert sum(name in c.text for c in story_claims) == 1
+        assert not any("repo_name" in c.to_dict() for c in story_claims)      # the published shape is unchanged
+    with pytest.raises(claims.ClaimError):                                   # our own words are still checked beside a name
+        claims.Claim("x", "observed", f"{name} merged work.", "n", 1, "events", {"table": "ledger"}, repo_name=name)
