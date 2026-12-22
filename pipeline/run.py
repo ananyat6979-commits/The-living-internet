@@ -29,9 +29,9 @@ def _history(con, day, n=120):
 
 
 def repo_series(con, repo_id: int, day: str, n: int = 120) -> list[dict]:
-    """Daily events for one repo over the last n days. Days before our ledger began are null
+    """Daily events for one repo over the last n days. Days missing from our ledger are null
     (UNKNOWN to us), never zero: absence of our observation is not absence of activity."""
-    first = con.execute("SELECT min(day) FROM ledger").fetchone()[0]
+    observed = {d for (d,) in con.execute("SELECT DISTINCT day FROM ledger").fetchall()}
     got = dict(con.execute(
         "SELECT day, events FROM ledger WHERE repo_id = ? AND day <= CAST(? AS DATE) AND day > CAST(? AS DATE) - ?::INTEGER",
         [repo_id, day, day, n]).fetchall())
@@ -39,7 +39,7 @@ def repo_series(con, repo_id: int, day: str, n: int = 120) -> list[dict]:
     out = []
     for i in range(n):
         d = d0 + timedelta(days=i)
-        out.append({"d": d.isoformat(), "e": None if d < first else int(got.get(d, 0))})
+        out.append({"d": d.isoformat(), "e": None if d not in observed else int(got.get(d, 0))})
     return out
 
 

@@ -8,7 +8,7 @@ export interface Claim {
   evidence: Record<string, unknown>;
 }
 export interface Beat { beat: string; visual: string; text?: string; claims: string[]; }
-export interface SeriesPt { d: string; e: number | null; }   // e === null => before our record (unknown, NOT zero)
+export interface SeriesPt { d: string; e: number | null; }   // e === null => a day missing from our record (unknown, NOT zero)
 export interface EvidenceEvent { id: string; t: string; type: string; action: string | null; file: string; sha256: string | null; }
 export interface Evidence { repo_id: number; day: string; total: number; shown: number; events: EvidenceEvent[]; }
 export interface Story {

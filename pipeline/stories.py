@@ -34,8 +34,10 @@ def automation_shaped(r: dict) -> tuple[bool, str]:
 def build_resurrection(r, day):
     rid, name = r["repo_id"], r["repo_name"]
     c = {}
+    missing = int(r["unobserved_days"])
+    gap_note = f" Our record has no data for {plural(missing, 'other day')} in that stretch." if missing else ""
     c["silent"] = Claim(f"res:{rid}:silent", "observed",
-        f"We observed no public events for {name} for {fmt_int(r['silent_days'])} days, until {day}.",
+        f"We observed no public events for {name} on {fmt_int(r['silent_days'])} recorded days in a row, until {day}.{gap_note}",
         "silent_days", int(r["silent_days"]), "days", _ev("last_prior_day → day", day, rid))
     c["before"] = Claim(f"res:{rid}:before", "observed",
         f"Before that gap it appeared on {fmt_int(r['prior_active_days'])} different days in our ledger, with a peak of {fmt_int(r['prior_peak'])} events in one day.",

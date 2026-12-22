@@ -249,3 +249,39 @@ def test_singular_counts_read_grammatically_in_every_published_claim(env):
     text = " ".join(c["text"] for c in story["claims"])
     for bad in ("1 accounts", "1 events", "1 public events", "1 forks", "1 pushes", "1 pull-request events", "1 issue events", "1 comments"):
         assert bad not in text, f"{bad!r} found in: {text}"
+
+
+def _drop_days(days):
+    import shutil
+    for d in days:
+        shutil.rmtree(ledger.ledger_path(d).parent)
+
+
+def _detect_con(env):
+    con = ingest.connect()
+    ingest.load_day(con, fake_source(env, T).glob(), T); ledger.build_repo_day(con, T); ledger.attach(con)
+    return con
+
+
+def test_unobserved_days_are_never_counted_as_silence(env):
+    from datetime import timedelta
+    from pipeline import detect
+    backfill(env)
+    full = next(r for r in detect.resurrection(_detect_con(env), T) if r["repo_name"] == "ghost/oldtool")
+    dead = next(r for r in detect.graveyard(_detect_con(env), T) if r["repo_name"] == "dead/proj")
+    assert full["unobserved_days"] == 0
+    gaps = [(TARGET - timedelta(days=i)).isoformat() for i in (5, 9, 10, 20)]
+    _drop_days(gaps)
+    con = _detect_con(env)
+    row = next(r for r in detect.resurrection(con, T) if r["repo_name"] == "ghost/oldtool")
+    assert (row["silent_days"], row["unobserved_days"]) == (full["silent_days"] - 4, 4)
+    assert next(r for r in detect.graveyard(con, T) if r["repo_name"] == "dead/proj")["silent_days"] == dead["silent_days"] - 4
+    assert all(p["e"] is None for p in run.repo_series(con, 22, T) if p["d"] in gaps)
+
+
+def test_a_long_gap_that_is_mostly_unobserved_is_not_a_resurrection(env):
+    from datetime import timedelta
+    from pipeline import detect
+    backfill(env)
+    _drop_days([(TARGET - timedelta(days=i)).isoformat() for i in range(1, 60)])
+    assert detect.resurrection(_detect_con(env), T) == []

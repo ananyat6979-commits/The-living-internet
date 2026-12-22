@@ -1,6 +1,7 @@
 import type { SeriesPt } from "../types";
 
-/** The silent stretch immediately before the last point ("today"): consecutive OBSERVED zero days.
+/** The silent stretch immediately before the last point ("today"): OBSERVED zero days since the last active one.
+ *  Unobserved (null) days inside the stretch are skipped, never counted.
  *  `complete` is false if we ran out of record before finding the last active day (then it is a lower bound). */
 export interface Gap { length: number; priorIdx: number; complete: boolean; }
 export function silentGap(series: SeriesPt[]): Gap | null {
@@ -9,7 +10,7 @@ export function silentGap(series: SeriesPt[]): Gap | null {
   let n = 0;
   for (let i = last - 1; i >= 0; i--) {
     const p = series[i];
-    if (!p || p.e === null) return { length: n, priorIdx: -1, complete: false };
+    if (!p || p.e === null) continue;
     if (p.e > 0) return { length: n, priorIdx: i, complete: true };
     n++;
   }

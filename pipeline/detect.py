@@ -25,6 +25,12 @@ def cov_expr(day: str) -> str:
             f"AND day >= CAST('{day}' AS DATE) - {M.baseline_days})")
 
 
+def _observed_days_cte() -> str:
+    """Observed ledger days, numbered in order. The difference between two numbers counts observed days
+    only, so a day we never recorded is unknown and never adds to a silence."""
+    return "observed AS (SELECT day, row_number() OVER (ORDER BY day) AS n FROM (SELECT DISTINCT day FROM ledger))"
+
+
 def baseline_divisor(con, day: str) -> int:
     return int(con.execute(f"SELECT {cov_expr(day)}").fetchone()[0])
 
@@ -92,14 +98,17 @@ def resurrection(con, day: str) -> list[dict]:
                sum(events) FILTER (WHERE day < CAST('{day}' AS DATE))           AS prior_events,
                min(day)                                                         AS first_seen_day
         FROM ledger GROUP BY repo_id
-    )
+    ),
+    {_observed_days_cte()}
     SELECT t.repo_id, t.repo_name, t.events, t.actors, t.human_like_actors, t.top_actor_share,
            t.pushes, t.pull_requests, t.issues, t.comments, t.forks, t.stars, t.releases,
            h.last_prior_day, h.prior_active_days, h.prior_peak, h.prior_events, h.first_seen_day,
-           date_diff('day', h.last_prior_day, CAST('{day}' AS DATE)) - 1 AS silent_days
+           now.n - was.n - 1 AS silent_days,
+           date_diff('day', was.day, now.day) - (now.n - was.n) AS unobserved_days
     FROM today t JOIN hist h USING (repo_id)
-    WHERE h.last_prior_day IS NOT NULL
-      AND date_diff('day', h.last_prior_day, CAST('{day}' AS DATE)) - 1 >= {M.resurrection_min_silent_days}
+    JOIN observed was ON was.day = h.last_prior_day
+    JOIN observed now ON now.day = t.day
+    WHERE now.n - was.n - 1 >= {M.resurrection_min_silent_days}
       AND h.prior_active_days >= {M.resurrection_min_prior_active_days}
       AND t.events >= {M.resurrection_min_events_today}
     ORDER BY silent_days DESC, t.events DESC, t.repo_id LIMIT 40
@@ -117,11 +126,14 @@ def graveyard(con, day: str) -> list[dict]:
                arg_max(day, events * 1000000 - CAST(epoch(day) / 86400 AS BIGINT)) AS peak_day,   -- ties: EARLIEST day, never arbitrary
                max(actors) AS peak_actors
         FROM ledger WHERE day <= CAST('{day}' AS DATE) GROUP BY repo_id
-    )
-    SELECT *, date_diff('day', last_day, CAST('{day}' AS DATE)) AS silent_days
+    ),
+    {_observed_days_cte()}
+    SELECT hist.*, now.n - was.n AS silent_days
     FROM hist
+    JOIN observed was ON was.day = hist.last_day
+    CROSS JOIN (SELECT max(n) AS n FROM observed WHERE day <= CAST('{day}' AS DATE)) now
     WHERE peak_events >= {M.graveyard_min_peak_events}
-      AND date_diff('day', last_day, CAST('{day}' AS DATE)) >= {M.graveyard_min_silent_days}
+      AND now.n - was.n >= {M.graveyard_min_silent_days}
       AND active_days >= 5
     ORDER BY total_events DESC, repo_id LIMIT 40
     """
