@@ -39,8 +39,11 @@ class Method:
     # --- fork burst ---
     fork_min_forks: int = 25
     fork_min_fold: float = 6.0
+    # --- newcomers: names that advertise cracks, cheats or money bots. Partial by nature, and it only
+    # decides what we feature: the repository stays in the ledger and in every count. ---
+    lure_name_pattern: str = r"activat(or|ion)|massgrave|kms[-_]?(auto|pico)|crack(ed)?([-_.]|$)|key[-_]?gen|serial[-_]?key|cheat|aimbot|wallhack|spoofer|executor|(trading|sniper|arbitrage|mev)[-_]?bot|fl[-_]studio|windows[-_]animated|free[-_]download"
     # --- bot / automation suppression ---
-    bot_login_suffixes: tuple = ("[bot]", "-bot", "bot")   # matched on login
+    bot_login_suffixes: tuple = ("[bot]", "-bot", "_bot")   # matched on login
     max_top_actor_share: float = 0.80   # one actor > 80% of a repo's events => automation-shaped
     # --- selection ---
     diversity_penalty: float = 0.35     # per already-featured archetype in the last 7 days

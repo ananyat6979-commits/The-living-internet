@@ -343,3 +343,25 @@ def test_a_break_in_upstream_volume_holds_the_story_and_is_published(env):
     assert res["story"] is None and res["held"].startswith("volume_break:0.")
     row = json.loads((env["out"] / "stories" / "index.json").read_text())["stories"][0]
     assert row["title"] == "The feed itself changed"
+
+
+def test_lure_names_are_recorded_but_never_featured_as_newcomers():
+    import re
+    from pipeline.config import METHOD
+    lure = re.compile(METHOD.lure_name_pattern, re.I)
+    for name in ("a/massgrave-activator", "a/fl-studio-audio", "a/windows-animated-wallpapers", "a/solana-trading-bot-v3", "a/Photoshop-Crack"):
+        assert lure.search(name), name
+    for name in ("facebook/react", "wg/keycloak", "a/crackle-viewer", "a/chatbot", "a/fluentui", "a/studio"):
+        assert not lure.search(name), name
+
+
+def test_newcomer_query_drops_lure_names(env):
+    from pipeline import detect
+    backfill(env)
+    con = _detect_con(env)
+    con.execute("CREATE OR REPLACE TABLE l AS SELECT * FROM ledger")
+    con.execute(f"INSERT INTO l SELECT * REPLACE (901 AS repo_id, 'new/honest-tool' AS repo_name, CAST('{T}' AS DATE) AS day, 90 AS events, 9 AS actors) FROM l LIMIT 1")
+    con.execute("INSERT INTO l SELECT * REPLACE (902 AS repo_id, 'new/office-activator' AS repo_name) FROM l WHERE repo_id = 901")
+    con.execute("CREATE OR REPLACE VIEW ledger AS SELECT * FROM l")
+    names = {r["repo_name"] for r in detect.newcomers(con, T)}
+    assert "new/honest-tool" in names and "new/office-activator" not in names

@@ -174,6 +174,7 @@ def newcomers(con, day: str) -> list[dict]:
     FROM ledger t JOIN first_seen f USING (repo_id)
     WHERE t.day = CAST('{day}' AS DATE) AND f.first_day = t.day
       AND t.events >= {M.min_events_today} AND t.actors >= {M.min_distinct_actors_today}
+      AND NOT regexp_matches(t.repo_name, '{M.lure_name_pattern}', 'i')
     ORDER BY t.events DESC, t.repo_id LIMIT 40
     """
     return _rows(con, q)
