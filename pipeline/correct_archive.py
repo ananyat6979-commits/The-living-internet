@@ -13,7 +13,7 @@ from pathlib import Path
 
 import duckdb
 
-from . import detect, ledger, publish, stories
+from . import detect, ledger, publish, run, stories
 
 DETECTORS = {"resurrection": detect.resurrection, "growth": detect.growth, "fork": detect.fork_burst, "newcomer": detect.newcomers}
 REASONS = {
@@ -22,6 +22,8 @@ REASONS = {
     "fork": "The number of forks did not meet our rule.",
     "newcomer": "The name of the repository matches a pattern that we no longer feature.",
 }
+WORDING_NOTE = "Numbers and wording on this page were corrected after publication."
+CHART_NOTE = "The chart on this page showed zero for days we never recorded. They are now marked as unknown."
 
 
 def recheck(con, day: str, story: dict) -> tuple[dict | None, str | None]:
@@ -39,10 +41,11 @@ def recheck(con, day: str, story: dict) -> tuple[dict | None, str | None]:
     build = getattr(stories, f"build_{kind}")
     health = [detect.birth_signal_health(con, day)["birth_signal_present"]] if kind == "newcomer" else []
     claims, beats = build(row, day, *health)
-    fresh = {"claims": [c.to_dict() for c in claims], "beats": beats}
+    fresh = {"claims": [c.to_dict() for c in claims], "beats": beats, "series": run.repo_series(con, story["repo_id"], day)}
     if all(story[k] == v for k, v in fresh.items()):
         return story, None
-    corrected = {**story, **fresh, "correction": "Numbers and wording on this page were corrected after publication."}
+    reworded = any(story[k] != fresh[k] for k in ("claims", "beats"))
+    corrected = {**story, **fresh, "correction": WORDING_NOTE if reworded else story.get("correction", CHART_NOTE)}
     publish.validate_story(corrected)
     return corrected, None
 
@@ -78,6 +81,7 @@ def correct(con, archive: Path, write: bool) -> list[dict]:
         if newest and newest["id"] != latest["story_id"]:
             latest.update(story_id=newest["id"], held_reason=newest["held_reason"])
             publish._dump(latest_path, latest)
+        publish._dump(archive / "history.json", {"days": run._history(con, latest["date"])})
     return report
 
 

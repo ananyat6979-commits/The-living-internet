@@ -39,6 +39,19 @@ def test_a_story_with_wrong_numbers_is_rewritten_with_a_note(env):
     assert after.pop("correction") and after == before and _entry(env)["id"] == before["id"]
 
 
+def test_days_we_never_recorded_are_unknown_on_the_chart_not_zero(env):
+    con = _published(env)
+    path = env["out"] / f"stories/{DAY}.json"
+    before = json.loads(path.read_text(encoding="utf-8"))
+    zeroed = [{**p, "e": p["e"] or 0} for p in before["series"]]
+    assert zeroed != before["series"]
+    path.write_text(json.dumps({**before, "series": zeroed}), encoding="utf-8")
+    assert [r["outcome"] for r in correct_archive.correct(con, env["out"], write=True)] == ["corrected"]
+    after = _read(env, f"stories/{DAY}.json")
+    assert after.pop("correction") == correct_archive.CHART_NOTE and after == before
+    assert [r["outcome"] for r in correct_archive.correct(con, env["out"], write=True)] == ["unchanged"]
+
+
 def test_a_story_that_fails_the_rules_is_withdrawn_with_its_reason(env):
     con = _published(env)
     path = env["out"] / f"stories/{DAY}.json"

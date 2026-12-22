@@ -331,6 +331,19 @@ def test_a_late_day_joins_the_archive_without_replacing_the_front_page(env):
     assert dates == [T, late]
 
 
+def test_a_late_day_also_joins_the_history(env):
+    import shutil
+    from datetime import timedelta
+    backfill(env)
+    late = (TARGET - timedelta(days=3)).isoformat()
+    shutil.rmtree(ledger.LEDGER_DIR / f"day={late}")
+    run.process_day(T, fake_source(env, T), out=env["out"])
+    history = [d["date"] for d in json.loads((env["out"] / "history.json").read_text())["days"]]
+    assert late not in history and history[-1] == T
+    run.process_day(late, fake_source(env, late), out=env["out"])
+    assert [d["date"] for d in json.loads((env["out"] / "history.json").read_text())["days"]] == sorted([*history, late])
+
+
 def test_a_break_in_upstream_volume_holds_the_story_and_is_published(env):
     backfill(env)
     spec = {k: v for k, v in spec_for(T).items() if not k.startswith("peer/")}
