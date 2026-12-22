@@ -13,7 +13,7 @@ UNKNOWN        what the stream cannot establish (motive, quality, privacy, locat
 """
 from __future__ import annotations
 import re
-from dataclasses import dataclass, field, asdict
+from dataclasses import InitVar, dataclass, field, asdict
 
 CLASSES = ("observed", "derived", "interpretation", "unknown")
 
@@ -44,8 +44,9 @@ class Claim:
     value: float | int | str | None = None
     unit: str | None = None
     evidence: dict = field(default_factory=dict)   # how to re-derive it: table, filter, sql
+    repo_name: InitVar[str] = ""   # a name inside the text; its owner chose those words, so they are not checked
 
-    def __post_init__(self):
+    def __post_init__(self, repo_name: str) -> None:
         if self.cls not in CLASSES:
             raise ClaimError(f"bad class {self.cls}")
         if self.cls in ("observed", "derived"):
@@ -53,8 +54,9 @@ class Claim:
                 raise ClaimError(f"{self.id}: observed/derived claims must carry metric+value")
             if not self.evidence:
                 raise ClaimError(f"{self.id}: observed/derived claims must carry evidence")
+            wording = self.text.replace(repo_name, "") if repo_name else self.text
             for rx in _FORBID:
-                if rx.search(self.text):
+                if rx.search(wording):
                     raise ClaimError(f"{self.id}: unsupported wording {rx.pattern!r} in {self.cls} claim: {self.text!r}")
         if self.cls == "unknown" and not re.search(r"\b(cannot|can't|does not|do not|don't|unknown|not observable|not shown)\b", self.text, re.I):
             raise ClaimError(f"{self.id}: 'unknown' claims must state a limit, got {self.text!r}")
