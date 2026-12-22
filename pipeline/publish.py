@@ -98,6 +98,12 @@ def build_artifacts(*, day, source, accounting, day_totals, hourly, top_repos, c
 WORLD_DAYS_KEPT = 14
 
 
+def archive_only(artifacts: dict, day: str) -> dict:
+    """What a late day may write: its own entry and the index. It must not replace today's front page."""
+    keep = {"stories/index.json", f"stories/{day}.json", f"worlds/{day}.json"}
+    return {rel: obj for rel, obj in artifacts.items() if rel in keep}
+
+
 def _prune_worlds(stage: Path):
     wd = stage / "worlds"
     if not wd.exists():

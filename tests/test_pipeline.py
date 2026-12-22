@@ -306,3 +306,26 @@ def test_growth_needs_enough_peers_for_a_percentile(env):
     con.execute("CREATE OR REPLACE TABLE l AS SELECT * FROM ledger WHERE repo_name IS NULL OR repo_name NOT LIKE 'peer/%'")
     con.execute("CREATE OR REPLACE VIEW ledger AS SELECT * FROM l")
     assert detect.growth(con, T) == []
+
+
+def test_a_day_is_finished_when_published_not_when_its_ledger_exists():
+    recorded = [f"2026-09-{d:02d}" for d in range(1, 23)]
+    published = set(recorded) - {"2026-09-05", "2026-09-06", "2026-09-07", "2026-09-21"}
+    todo = run.plan_days("2026-09-22", 2, published, recorded)
+    assert "2026-09-21" in todo and "2026-09-22" not in todo               # published days are not downloaded again
+    assert len(todo) == 3 and todo == sorted(todo)
+    seen = {d for t in ("2026-09-22", "2026-09-23") for d in run.plan_days(t, 2, published, recorded)}
+    assert {"2026-09-05", "2026-09-06", "2026-09-07"} <= seen              # every old gap gets its turn
+    assert run.plan_days("2026-09-22", 2, set(), []) == ["2026-09-20", "2026-09-21", "2026-09-22"]
+
+
+def test_a_late_day_joins_the_archive_without_replacing_the_front_page(env):
+    from datetime import timedelta
+    backfill(env)
+    run.process_day(T, fake_source(env, T), out=env["out"])
+    before = (env["out"] / "latest.json").read_text()
+    late = (TARGET - timedelta(days=3)).isoformat()
+    run.process_day(late, fake_source(env, late), out=env["out"])
+    assert (env["out"] / "latest.json").read_text() == before
+    dates = [s["date"] for s in json.loads((env["out"] / "stories" / "index.json").read_text())["stories"]]
+    assert dates == [T, late]

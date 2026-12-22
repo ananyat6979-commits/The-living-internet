@@ -1,6 +1,6 @@
 """Daily orchestrator.
 
-    python -m pipeline.run                # yesterday UTC (+ backfills up to 2 previous unprocessed days)
+    python -m pipeline.run                # yesterday UTC, plus recent and older days still missing from the archive
     python -m pipeline.run --date 2026-09-22
     python -m pipeline.run --demo         # synthetic, clearly-labelled, offline
 
@@ -88,8 +88,24 @@ def process_day(day: str, source, *, out: Path = OUT, con=None):
                                    top_repos=[], chosen=chosen, candidates=cands, held_reason=held, birth_health=health,
                                    ledger_days=n_days, graveyard_rows=gy, history_rows=_history(con, day),
                                    prior_stories=prior, world=wld, extras=extras)
-    publish.promote(arts, out)
+    newest = _read(out / "latest.json", {}).get("date", "")
+    publish.promote(publish.archive_only(arts, day) if day < newest else arts, out)
     return {"status": "published", "date": day, "events": day_totals["events"], "story": chosen["id"] if chosen else None, "held": held}
+
+
+def plan_days(target: str, backfill: int, published: set[str], recorded: list[str], retry: int = 2) -> list[str]:
+    """Unpublished days to process, oldest first: the recent window, plus a few older gaps.
+
+    A day is finished when it is PUBLISHED, not when its ledger exists: a run can store the ledger and
+    then fail before the archive is pushed. Older gaps rotate with the date, so one hour that never
+    appears upstream cannot block the others."""
+    last = _date.fromisoformat(target)
+    recent = [last - timedelta(days=i) for i in range(backfill + 1)]
+    first = _date.fromisoformat(recorded[0]) if recorded else recent[-1]
+    older = [d for i in range((recent[-1] - first).days) if (d := first + timedelta(days=i)).isoformat() not in published]
+    start = last.toordinal() * retry % len(older) if older else 0
+    retried = (older[start:] + older[:start])[:retry]
+    return sorted(d.isoformat() for d in {*recent, *retried} if d.isoformat() not in published)
 
 
 def _cleanup(day: str):
@@ -106,9 +122,8 @@ def main(argv=None):
     if use_store:
         print(json.dumps({"store": "pulled", "days": store.pull_missing()}))
     target = a.date or (datetime.now(timezone.utc).date() - timedelta(days=1)).isoformat()
-    done = set(ledger.ledger_days())
-    todo = [target] if a.date else [(datetime.fromisoformat(target) - timedelta(days=i)).date().isoformat() for i in reversed(range(a.backfill + 1))]
-    todo = [d for d in todo if d not in done or d == target]
+    published = {s["date"] for s in _read(OUT / "stories" / "index.json", {"stories": []})["stories"]}
+    todo = [target] if a.date else plan_days(target, a.backfill, published, ledger.ledger_days())
     rc = 0
     for d in todo:
         try:
