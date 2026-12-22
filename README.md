@@ -134,3 +134,7 @@ site/       Vite + strict TypeScript, D3-free (canvas + SVG), ~14 KB JS
 ```
 
 Data is the evidence. The story is what the visitor discovers.
+
+## License
+
+Code: Apache-2.0, see [LICENSE](LICENSE). Event data comes from [GH Archive](https://www.gharchive.org/) and stays under its own terms.
