@@ -17,7 +17,7 @@ A daily record of public activity on GitHub, set like a telephone directory. A s
 |---|---|
 | Pipeline logic (ledger, detectors, claims, publish, pulse, store) | 56 Python tests, run before every update, on synthetic archive files and recorded input shapes. |
 | Front-end (directory, record, day, hours, withdrawn stories, method) | 27 tests in jsdom. About 10 KB of gzipped JavaScript and two self-hosted fonts of 40 KB each. |
-| Workflow | [Runs on GitHub](https://github.com/ananyat6979-commits/The-living-internet/actions/workflows/update-and-deploy.yml) four times a day and publishes the site. Live since 22 December 2026. |
+| Workflow | [Runs on GitHub](https://github.com/ananyat6979-commits/The-living-internet/actions/workflows/update-and-deploy.yml) by schedule, usually two to four times a day, and publishes the site. Live since 22 December 2026. |
 | Real GH Archive data | The site and the [`data` branch](https://github.com/ananyat6979-commits/The-living-internet/tree/data) hold only real data, recorded since 24 September 2026. Daily stories require a complete, valid day. |
 | Visual design in a real browser | Checked in Chromium at 390, 768 and 1440 pixels wide, in light and dark, with the published data of 21 December 2026. Not checked in Safari or Firefox. |
 | Demo data | Produced by the real pipeline from invented input, and stamped `synthetic: true`. The UI shows a banner; CI refuses to deploy it. |
@@ -105,7 +105,7 @@ Dependabot proposes updates to the workflow's actions and the site's packages.
 
 ## What "automatic" means
 
-The live site updates on its own. The workflow runs at 05:17 UTC for the daily story and at 11:47, 17:47 and 23:47 UTC for the pulse, and every run retries days that are still missing. GitHub can start a scheduled run late, and it switches schedules off in a public repository after 60 days without activity.
+The live site updates on its own. The workflow asks for four runs a day, at 05:17, 11:47, 17:47 and 23:47 UTC. Every run adds the newest complete day, retries days that are still missing and refreshes the pulse. GitHub treats these times as a request: in the four weeks to 22 December 2026 it started 75 of about 110 runs, often several hours late. It also switches schedules off in a public repository after 60 days without activity.
 
 Running `pipeline.run` on your own machine is always manual: it processes the days you ask for and stops. `python -m pipeline.check` uses the day before yesterday unless you pass `--date`, and prints the date it used.
 
