@@ -87,11 +87,11 @@ def process_day(day: str, source, *, out: Path = OUT, con=None):
     extras = None
     if chosen:
         extras = {"series": repo_series(con, chosen["repo_id"], day), "evidence": evidence_sample(con, chosen["repo_id"], day, source)}
+    newest = _read(out / "latest.json", {}).get("date", "")
     arts = publish.build_artifacts(day=day, source=source, accounting=acct, day_totals=day_totals, hourly=hourly,
                                    top_repos=[], chosen=chosen, candidates=cands, held_reason=held, birth_health=health, volume=volume,
-                                   ledger_days=n_days, graveyard_rows=gy, history_rows=_history(con, day),
+                                   ledger_days=n_days, graveyard_rows=gy, history_rows=_history(con, max(day, newest)),
                                    prior_stories=prior, world=wld, extras=extras)
-    newest = _read(out / "latest.json", {}).get("date", "")
     publish.promote(publish.archive_only(arts, day) if day < newest else arts, out)
     return {"status": "published", "date": day, "events": day_totals["events"], "story": chosen["id"] if chosen else None, "held": held}
 

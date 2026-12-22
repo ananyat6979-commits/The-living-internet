@@ -38,7 +38,7 @@ def build_resurrection(r, day):
     gap_note = f" Our record has no data for {plural(missing, 'other day')} in that stretch." if missing else ""
     c["silent"] = Claim(f"res:{rid}:silent", "observed",
         f"We observed no public events for {name} on {fmt_int(r['silent_days'])} recorded days in a row, until {day}.{gap_note}",
-        "silent_days", int(r["silent_days"]), "days", _ev("last_prior_day → day", day, rid))
+        "silent_days", int(r["silent_days"]), "days", _ev("last_prior_day → day", day, rid), repo_name=name)
     c["before"] = Claim(f"res:{rid}:before", "observed",
         f"Before that gap it appeared on {fmt_int(r['prior_active_days'])} different days in our ledger, with a peak of {fmt_int(r['prior_peak'])} events in one day.",
         "prior_active_days", int(r["prior_active_days"]), "days", _ev("day < target", day, rid))
@@ -68,7 +68,7 @@ def build_growth(r, day):
     c = {}
     c["today"] = Claim(f"gro:{rid}:today", "observed",
         f"On {day} we recorded {plural(r['events'], 'public event')} for {name}, from {plural(r['actors'], 'account')}.",
-        "events_today", int(r["events"]), "events", _ev("day = target", day, rid))
+        "events_today", int(r["events"]), "events", _ev("day = target", day, rid), repo_name=name)
     c["base"] = Claim(f"gro:{rid}:base", "observed",
         f"Across the {fmt_int(r['baseline_days_used'])} previous days we have on record, it averaged {r['baseline_mean']:.1f} events a day (days it was silent count as zero).",
         "baseline_mean", round(float(r["baseline_mean"]), 2), "events/day", _ev(f"mean over {int(r['baseline_days_used'])} observed days, silent days = 0", day, rid))
@@ -95,7 +95,7 @@ def build_fork(r, day):
     rid, name = r["repo_id"], r["repo_name"]
     c = {}
     c["forks"] = Claim(f"frk:{rid}:n", "observed",
-        f"On {day} we recorded {plural(r['forks'], 'fork event')} on {name}.", "forks_today", int(r["forks"]), "forks", _ev("event_type=ForkEvent", day, rid))
+        f"On {day} we recorded {plural(r['forks'], 'fork event')} on {name}.", "forks_today", int(r["forks"]), "forks", _ev("event_type=ForkEvent", day, rid), repo_name=name)
     c["fold"] = Claim(f"frk:{rid}:fold", "derived",
         f"Its usual is {r['fork_mean']:.1f} a day, so today was {fmt_fold(r['fold'])} that.", "fold", round(float(r["fold"]), 2), "×", _ev("forks / max(mean,0.5)", day, rid))
     c["unknown"] = Claim(f"frk:{rid}:unk", "unknown",
@@ -113,12 +113,12 @@ def build_newcomer(r, day, birth_signal_present):
     c = {}
     if birth_signal_present and r.get("repo_creates", 0) > 0:
         first = Claim(f"new:{rid}:first", "observed", f"{name} was created on {day}: we recorded its repository-creation event.",
-                      "repo_creates", int(r["repo_creates"]), "events", _ev("CreateEvent ref_type=repository", day, rid))
+                      "repo_creates", int(r["repo_creates"]), "events", _ev("CreateEvent ref_type=repository", day, rid), repo_name=name)
         kind_text = "A repository was created."
     else:
         first = Claim(f"new:{rid}:first", "observed",
             f"{name} appeared in our record for the first time on {day}. We did not see a creation event, so we cannot say it is new to GitHub.",
-            "first_seen_day", day, "date", _ev("min(day) over ledger", day, rid))
+            "first_seen_day", day, "date", _ev("min(day) over ledger", day, rid), repo_name=name)
         kind_text = "A repository showed up in the record."
     c["first"] = first
     c["today"] = Claim(f"new:{rid}:today", "observed",
