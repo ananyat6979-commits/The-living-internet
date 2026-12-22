@@ -45,6 +45,7 @@ export function renderStory(story: Story, hooks: StoryHooks): HTMLElement {
       h("h2", { class: "title" }, story.title),
       h("p", { class: "hook" }, story.hook),
       h("p", { class: "repo" }, story.repo, " ", url ? h("a", { class: "btn", href: url, rel: "noopener noreferrer", target: "_blank" }, "Open on GitHub ↗") : null),
+      story.correction ? h("p", { class: "fine" }, `Correction: ${story.correction}`) : null,
       h("p", { class: "fine" }, "Scroll. Every sentence below is built from a counted number; open “How do we know?” under any of them."))));
 
   for (const b of story.beats) {

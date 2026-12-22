@@ -16,7 +16,7 @@ export interface Story {
   repo: string; repo_id: number; title: string; hook: string;
   automation_shaped: boolean; automation_reason: string;
   claims: Claim[]; beats: Beat[]; provenance_sha: string;
-  series: SeriesPt[]; evidence: Evidence;
+  series: SeriesPt[]; evidence: Evidence; correction?: string;
 }
 export interface Latest {
   date: string; generated_at: string; events: number; actors: number; repositories: number;

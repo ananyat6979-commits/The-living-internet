@@ -233,13 +233,15 @@ const REASONS = (held: string | null): string => {
     const share = Math.round(Number(held.split(":")[1]) * 100);
     return `The public feed carried ${share}% of its usual number of events. Any single repository would look unusual next to that, so we chose none.`;
   }
+  if (held.startsWith("withdrawn")) return `We published a story for this day and took it back. ${held.slice("withdrawn:".length)}`;
   return "Something may have been loud, but nothing was both unusual enough and clearly not a script.";
 };
 function quietDay(b: Bundle, date: string): HTMLElement {
   // For the latest day the freshly published `latest.json` is the authority; the archive index is for past days.
   const held = date === b.latest.date ? b.latest.held_reason : (b.index.stories.find((r) => r.date === date)?.held_reason ?? null);
   const title = held?.startsWith("warming_up") ? "Still learning what normal looks like"
-    : held?.startsWith("volume_break") ? "The feed itself changed" : "Nothing crossed the line";
+    : held?.startsWith("volume_break") ? "The feed itself changed"
+    : held?.startsWith("withdrawn") ? "Story withdrawn" : "Nothing crossed the line";
   return h("section", { class: "step", "data-mode": "silence" }, h("div", { class: "card" },
     h("p", { class: "kicker" }, date), h("p", { class: "word" }, title), h("p", {}, REASONS(held)),
     h("p", { class: "fine" }, "A day with no story is still a day. It is in the archive too.")));
