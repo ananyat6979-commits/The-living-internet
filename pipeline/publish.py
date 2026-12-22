@@ -36,7 +36,7 @@ def validate_story(s: dict):
 
 
 def build_artifacts(*, day, source, accounting, day_totals, hourly, top_repos, chosen, candidates,
-                    held_reason, birth_health, ledger_days, graveyard_rows, history_rows,
+                    held_reason, birth_health, volume, ledger_days, graveyard_rows, history_rows,
                     prior_stories, world, generated_at=None, extras=None):
     generated_at = generated_at or datetime.now(timezone.utc).isoformat(timespec="seconds")
     for s in candidates:
@@ -70,9 +70,10 @@ def build_artifacts(*, day, source, accounting, day_totals, hourly, top_repos, c
         stories_index.append({"date": day, "id": day_story["id"], "archetype": day_story["archetype"],
                               "title": day_story["title"], "repo": day_story["repo"], "held_reason": None})
     else:   # a day with no story is still a day: say so, and say why. That is also data.
-        warming = (held_reason or "").startswith("warming_up")
+        reason = (held_reason or "").split(":")[0]
+        quiet_title = {"warming_up": "Still learning what normal looks like", "volume_break": "The feed itself changed"}
         stories_index.append({"date": day, "id": None, "archetype": "none", "repo": "",
-                              "title": "Still learning what normal looks like" if warming else "Nothing crossed the line",
+                              "title": quiet_title.get(reason, "Nothing crossed the line"),
                               "held_reason": held_reason})
     stories_index.sort(key=lambda x: x["date"], reverse=True)
 
@@ -80,7 +81,7 @@ def build_artifacts(*, day, source, accounting, day_totals, hourly, top_repos, c
         "status": "current", "last_success": generated_at, "source_date": day,
         "hours": "24/24", "events": day_totals["events"], "rejected_lines": accounting["rejected"],
         "reject_rate": round(reject_rate, 6), "candidates": len(candidates),
-        "birth_signal": birth_health, "ledger_days": ledger_days,
+        "birth_signal": birth_health, "volume": volume, "ledger_days": ledger_days,
         "pipeline_version": PIPELINE_VERSION, "engine_version": ENGINE_VERSION,
     }
     return {

@@ -190,6 +190,19 @@ def birth_signal_health(con, day: str) -> dict:
             "birth_signal_present": bool(r[0] > 0)}
 
 
+def volume_check(con, day: str) -> dict:
+    """Compare the day's total with the median recorded day. All 24 files can be present while GH Archive
+    itself carries far fewer events; repositories then look silent or loud only because the feed changed."""
+    events, median = con.execute(f"""
+        WITH totals AS (SELECT day, sum(events) AS n FROM ledger
+                        WHERE day <= CAST('{day}' AS DATE) AND day >= CAST('{day}' AS DATE) - {M.baseline_days} GROUP BY day)
+        SELECT max(n) FILTER (WHERE day = CAST('{day}' AS DATE)), median(n) FILTER (WHERE day < CAST('{day}' AS DATE)) FROM totals
+    """).fetchone()
+    ratio = round(float(events) / float(median), 4) if events and median else None
+    return {"events": int(events or 0), "median_events": int(median) if median else None, "ratio": ratio,
+            "comparable": ratio is None or M.min_volume_ratio <= ratio <= M.max_volume_ratio}
+
+
 def _rows(con, q):
     cur = con.execute(q)
     cols = [d[0] for d in cur.description]

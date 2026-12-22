@@ -1,5 +1,5 @@
 import json, pytest
-from conftest import TARGET, fake_source, backfill
+from conftest import TARGET, fake_source, backfill, spec_for
 from pipeline import run, publish, source, ingest, ledger
 
 T = TARGET.isoformat()
@@ -329,3 +329,17 @@ def test_a_late_day_joins_the_archive_without_replacing_the_front_page(env):
     assert (env["out"] / "latest.json").read_text() == before
     dates = [s["date"] for s in json.loads((env["out"] / "stories" / "index.json").read_text())["stories"]]
     assert dates == [T, late]
+
+
+def test_a_break_in_upstream_volume_holds_the_story_and_is_published(env):
+    backfill(env)
+    spec = {k: v for k, v in spec_for(T).items() if not k.startswith("peer/")}
+    from pipeline import synth
+    synth.write_day(env["raw"], T, spec, background_repos=0)
+    src = source.acquire_day(T, fetch=lambda d, h: source.path_for(d, h))
+    res = run.process_day(T, src, out=env["out"])                       # all 24 files, about a third of the events
+    status = json.loads((env["out"] / "status.json").read_text())
+    assert status["hours"] == "24/24" and status["volume"]["comparable"] is False
+    assert res["story"] is None and res["held"].startswith("volume_break:0.")
+    row = json.loads((env["out"] / "stories" / "index.json").read_text())["stories"][0]
+    assert row["title"] == "The feed itself changed"

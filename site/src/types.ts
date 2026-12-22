@@ -27,6 +27,7 @@ export interface Status {
   status: string; last_success: string; source_date: string; hours: string; events: number;
   rejected_lines: number; reject_rate: number; candidates: number; ledger_days: number;
   birth_signal: { repo_create_events: number; branch_create_events: number; repos_active: number; birth_signal_present: boolean };
+  volume?: { events: number; median_events: number | null; ratio: number | null; comparable: boolean };
   pipeline_version: string; engine_version: string; synthetic?: boolean;
 }
 export interface WorldNode { id: number; n: string; x: number; y: number; e: number; a: number; f: number; p: number; r: number; }

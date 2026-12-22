@@ -72,9 +72,12 @@ def process_day(day: str, source, *, out: Path = OUT, con=None):
     det = {"resurrection": detect.resurrection(con, day), "growth": detect.growth(con, day),
            "fork": detect.fork_burst(con, day), "newcomer": detect.newcomers(con, day)}
     health = detect.birth_signal_health(con, day)
+    volume = detect.volume_check(con, day)
     prior = _read(out / "stories" / "index.json", {"stories": []})["stories"]
     recent = [s["archetype"] for s in prior if s["date"] < day][:7]
     cands, chosen, held = stories.make_stories(day, det, health, recent, n_days)
+    if chosen and not volume["comparable"]:
+        chosen, held = None, f"volume_break:{volume['ratio']}"
 
     gy = [{"repo_id": int(r["repo_id"]), "repo": r["repo_name"], "silent_days": int(r["silent_days"]),
            "peak_events": int(r["peak_events"]), "peak_day": str(r["peak_day"]), "first_day": str(r["first_day"]),
@@ -85,7 +88,7 @@ def process_day(day: str, source, *, out: Path = OUT, con=None):
     if chosen:
         extras = {"series": repo_series(con, chosen["repo_id"], day), "evidence": evidence_sample(con, chosen["repo_id"], day, source)}
     arts = publish.build_artifacts(day=day, source=source, accounting=acct, day_totals=day_totals, hourly=hourly,
-                                   top_repos=[], chosen=chosen, candidates=cands, held_reason=held, birth_health=health,
+                                   top_repos=[], chosen=chosen, candidates=cands, held_reason=held, birth_health=health, volume=volume,
                                    ledger_days=n_days, graveyard_rows=gy, history_rows=_history(con, day),
                                    prior_stories=prior, world=wld, extras=extras)
     newest = _read(out / "latest.json", {}).get("date", "")
