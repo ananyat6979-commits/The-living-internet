@@ -151,10 +151,10 @@ function worldSection(b: Bundle, world: WorldView): HTMLElement {
   const rankOf = (id: number) => sorted.findIndex((x) => x.id === id);
   const plainKind = (n: WorldNode): string => {
     if (n.r > 0) return "put out a release";
-    if (n.f > n.a) return "was forked by more people than it has contributors";
-    if (n.p > 0 && n.p >= n.e * 0.3) return "was mostly pull requests being reviewed and merged";
-    if (n.a === 1) return "had activity from a single account, so this may be one person's own project";
-    return "had ordinary day-to-day activity: code pushed, issues discussed";
+    if (n.f > n.a) return "had more forks than active accounts";
+    if (n.p > 0 && n.p >= n.e * 0.3) return "had a large share of pull request activity";
+    if (n.a === 1) return "had activity from a single account";
+    return "had a mix of pushes, issues and other events";
   };
 
   const show = (n: WorldNode) => {
