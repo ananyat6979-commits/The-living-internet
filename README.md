@@ -1,16 +1,12 @@
 # The Living Internet
 
-*Somewhere, something is being built.*
-
-A scroll-driven data documentary about public human activity on GitHub. A scheduled pipeline processes GH Archive data, and the site links its stories to observed events.
-
-It is not a GitHub dashboard. It has no leaderboard and no productivity score. It follows one repository at a time through silence, return, surge or branching, and lets you ask, under every sentence, *how do we know?*
+A daily record of public activity on GitHub, set like a telephone directory. A scheduled pipeline processes GH Archive data. The site lists the busiest repositories by name, in type that gets heavier with activity, and publishes at most one story a day about a repository that went quiet, came back, surged or was copied many times. Each counted sentence in a story opens to show how it was counted.
 
 ## Start here
 
 | If you want to… | Open |
 | --- | --- |
-| Explore the documentary on your machine | [Local demo setup](#quick-start-windows-powershell-vs-code) |
+| Explore the site on your machine | [Local demo setup](#quick-start-windows-powershell-vs-code) |
 | Inspect what a real day produces | [Published data](https://github.com/ananyat6979-commits/The-living-internet/tree/data) · [December 11 build](https://github.com/ananyat6979-commits/The-living-internet/actions/runs/48931103917) |
 | Trace a story from public events through to the interface | [Architecture](docs/architecture.md) · [Pipeline](pipeline) · [Frontend](site) |
 
@@ -19,10 +15,10 @@ It is not a GitHub dashboard. It has no leaderboard and no productivity score. I
 | | Status |
 |---|---|
 | Pipeline logic (ledger, detectors, claims, publish, pulse, store) | The scheduled build ran 34 Python tests with synthetic archive fixtures and recorded input-shape regressions. |
-| Front-end (story, world, time, graveyard, archive, method) | The scheduled build ran 36 frontend tests in jsdom and produced about 15 KB of gzipped JavaScript. |
+| Front-end (directory, record, day, hours, withdrawn stories, method) | 27 tests in jsdom. About 10 KB of gzipped JavaScript and two self-hosted fonts of 40 KB each. |
 | Workflow | The scheduled [build and data publication](https://github.com/ananyat6979-commits/The-living-internet/actions/workflows/update-and-deploy.yml) run on GitHub. Public Pages deployment currently fails at the deployment step. |
 | Real GH Archive data | The workflow validates and publishes real-data JSON to the [`data` branch](https://github.com/ananyat6979-commits/The-living-internet/tree/data). Daily stories require a complete, valid day. |
-| Visual design in a real browser | **Never seen by the author.** No browser was available. DOM behaviour is tested; how it *looks* and *feels*, especially the canvas, scroll pacing and mobile layout, needs your eyes. |
+| Visual design in a real browser | Checked in Chromium at 390, 768 and 1440 pixels wide, in light and dark, with the published data of 21 December 2026. Not checked in Safari or Firefox. |
 | Demo data | Produced by the real pipeline from invented input, and stamped `synthetic: true`. The UI shows a banner; CI refuses to deploy it. |
 
 ## Quick start (Windows PowerShell, VS Code)
@@ -108,20 +104,20 @@ Your local ledger (`state\`) is not shared with GitHub Actions. For the live sit
 
 ## What "automatic" actually means right now
 
-Nothing updates on its own until this repository is pushed to GitHub with the included workflow enabled (see "Going live" above). Running `pipeline.run` locally, on your own machine, is always manual: you type the command, it processes one day, and it stops. The site's closing screen states the scheduled time (05:17 UTC, converted to your local clock) only as a description of when the *deployed* workflow runs, and it says outright that a local checkout with no workflow running updates only when you run the pipeline yourself.
+Nothing updates on its own until this repository is pushed to GitHub with the included workflow enabled (see "Going live" above). Running `pipeline.run` locally, on your own machine, is always manual: you type the command, it processes one day, and it stops.
 
 `python -m pipeline.check` always defaults to two days ago unless you pass `--date`, and now prints which date it is actually using, since running `check` and `run` with different (or default) dates is not a bug, each command does exactly what you told it to.
 
 ## Known limits (deliberate honesty)
 
 - **GitHub trimmed public event payloads on 2025-10-07** (commit summaries, PR merge details). The pipeline counts *events*, not commits. Whether repository-creation events are still emitted is **measured every day** (`status.json → birth_signal`); if absent, stories say "first seen in our record", not "created".
-- **The record starts the day the pipeline first ran.** There is no 2011 here. The Graveyard needs ≥90 quiet days and opens ~3 months in; the Time Machine keeps 14 days of worlds. Depth grows daily, which is the point.
+- **The record starts the day the pipeline first ran.** There is no 2011 here. The list of repositories that went quiet needs 90 days of silence, so it opens about three months in. The directory keeps 14 days. Depth grows daily, which is the point.
 - **Storage:** measured on synthetic data with a realistic skew, the slim ledger is ≈1.5 MB/day (≈0.5 GB/yr) at ~500k active repos/day, *if* real GitHub looks like my model. It lives in a GitHub Release (durable) plus Actions cache (fast). Real numbers will differ; check the first week.
 - **Actions cache** is evictable; on a miss the runner re-pulls the ledger from the Release. Push failure is fatal by design.
-- **Statistics:** the percentile is the share of *other* repositories in the same activity band *that day* with fewer events, and it needs at least 20 of them; this searches hundreds of thousands of candidates, so "unusual" is an editorial threshold, not a p-value. The methodology page says so.
+- **Statistics:** the percentile is the share of *other* repositories in the same activity band *that day* with fewer events, and it needs at least 20 of them; this searches hundreds of thousands of candidates, so "unusual" is an editorial threshold, not a p-value. The page lists the thresholds.
 - **Not built:** per-actor trajectories ("Show me someone"), topic classification, and a real-browser visual regression suite. I removed rather than faked them; a re-identification risk in trajectories needs a privacy design first.
 - **Newcomers:** names that advertise cracks, cheats or money bots are never featured. That is a short word list, so it catches the obvious ones only.
-- **Accessibility:** DOM story is real text; canvas is `aria-hidden` with every loudest repo also a button; native `<details>`, sliders, focus rings, `prefers-reduced-motion`, text labels on every state. Not audited with a screen reader.
+- **Accessibility:** every name in the directory is a real button and the page can be searched as text; native `<details>`, a slider for the days, focus rings, `prefers-reduced-motion`, text labels on every state. Not audited with a screen reader.
 
 ## Layout
 
@@ -129,8 +125,8 @@ Nothing updates on its own until this repository is pushed to GitHub with the in
 pipeline/   source.py ingest.py ledger.py detect.py claims.py stories.py
             world.py publish.py pulse.py store.py run.py demo.py synth.py
 tests/      offline pipeline tests
-site/       Vite + strict TypeScript, D3-free (canvas + SVG), ~14 KB JS
-  src/lib/  world.ts (persistent canvas) storyview.ts chart.ts series.ts
+site/       Vite + strict TypeScript, no runtime dependencies, ~10 KB JS
+  src/lib/  directory.ts (the names) charts.ts dayview.ts held.ts format.ts data.ts dom.ts
             data.ts dom.ts audio.ts session.ts
 .github/    update-and-deploy.yml  dependabot.yml
 ```

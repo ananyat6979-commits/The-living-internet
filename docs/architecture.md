@@ -30,6 +30,6 @@ GH Archive hourly .json.gz ──► source.py   all 24 or nothing · gzip-verif
 3. Every observed/derived claim carries evidence; forbidden wording raises.
 4. Unobserved days are `null`, never `0`.
 5. Every evidence event id exists in the archive file it cites.
-6. Story repo is always on the world map; chart gap == stated silent days.
+6. The story's repository is always in that day's `worlds` file. A day that was never recorded is drawn as unknown, never as zero.
 7. The UI renders data only as text nodes; only GitHub-grammar repo names become links.
 8. Synthetic data is banner-labelled and CI refuses to deploy it.

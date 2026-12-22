@@ -1,21 +1,43 @@
+import { readFileSync } from "node:fs";
 import { describe, it, expect } from "vitest";
-import { silentGap, observedMean, roles } from "../lib/series";
 import { safeRepoUrl, freshness } from "../lib/data";
-import { notesForBeat, densityFor } from "../lib/audio";
-import { Session, nextDailyUpdate } from "../lib/session";
-import { mulberry32, seedFrom } from "../lib/rng";
 import { h } from "../lib/dom";
-import type { SeriesPt } from "../types";
+import { LURE, listed, loudness } from "../lib/directory";
+import { busiestThree } from "../lib/charts";
+import { calendar, median } from "../lib/format";
+import { explainHeld, withdrawals } from "../lib/held";
+import type { WorldNode } from "../types";
 
-const S = (...e: (number | null)[]): SeriesPt[] => e.map((v, i) => ({ d: `d${i}`, e: v }));
+const repo = (n: string, e: number, a: number): WorldNode => ({ id: 1, n, x: 0, y: 0, e, a, f: 0, p: 0, r: 0 });
 
-describe("silence is measured, not assumed", () => {
-  it("counts consecutive OBSERVED zero days before today", () => expect(silentGap(S(5, 7, 0, 0, 0, 0, 9))).toEqual({ length: 4, priorIdx: 1, complete: true }));
-  it("reports a lower bound when the record starts mid-silence (null = unknown, not zero)", () => expect(silentGap(S(null, null, 0, 0, 9))).toEqual({ length: 2, priorIdx: -1, complete: false }));
-  it("skips unobserved days inside the silence instead of counting or stopping at them", () => expect(silentGap(S(5, 0, null, 0, null, 9))).toEqual({ length: 2, priorIdx: 0, complete: true }));
-  it("no gap when yesterday was active", () => expect(silentGap(S(0, 4, 9))?.length).toBe(0));
-  it("baseline excludes unknown days and counts silent days as zero", () => expect(observedMean(S(null, null, 10, 0, 0, 10, 99))).toEqual({ mean: 5, days: 4 }));
-  it("roles mark the gap, past, unknown and today", () => expect(roles(S(null, 5, 0, 0, 9))).toEqual(["unknown", "past", "gap", "gap", "today"]));
+describe("which names the directory prints", () => {
+  it("leaves out one or two accounts, one event per account, and names that advertise cracks", () => {
+    const names = listed([repo("b/ok", 20, 5), repo("solo/x", 90, 1), repo("spam/x", 43, 43), repo("me/kms-auto", 30, 9), repo("A/ok", 12, 3)]).map((n) => n.n);
+    expect(names).toEqual(["A/ok", "b/ok"]);
+  });
+  it("uses exactly the pipeline's list of refused names", () => {
+    const python = /lure_name_pattern: str = r"(.*)"/.exec(readFileSync("../pipeline/config.py", "utf8"))?.[1];
+    expect(LURE.source).toBe(python);
+  });
+  it("loudness runs from 0 to 1 and copes with a day on which every count is equal", () => {
+    expect(loudness(10, 10, 1000)).toBe(0); expect(loudness(1000, 10, 1000)).toBe(1); expect(loudness(100, 10, 1000)).toBeCloseTo(0.5); expect(loudness(7, 7, 7)).toBe(0);
+  });
+});
+
+describe("the record", () => {
+  it("lists missing days instead of closing the gap", () => expect(calendar("2026-10-30", "2026-11-02")).toEqual(["2026-10-30", "2026-10-31", "2026-11-01", "2026-11-02"]));
+  it("takes the middle value", () => expect(median([9, 1, 5])).toBe(5));
+  it("finds the busiest three hours, also at the end of the day", () => { expect(busiestThree([1, 1, 9, 9, 9, 1])).toBe(2); expect(busiestThree([1, 1, 1, 5, 6])).toBe(2); });
+  it("explains every reason a day has no story", () => {
+    expect(explainHeld("warming_up:3/14").reason).toContain("3 of the 14 days");
+    expect(explainHeld("volume_break:0.06").reason).toContain("6%");
+    expect(explainHeld("withdrawn:The silence was shorter.")).toEqual({ title: "Withdrawn", reason: "A story was published for this day and later taken back. The silence was shorter." });
+    expect(explainHeld(null).title).toBe("No story");
+  });
+  it("counts every withdrawn story, also one with a reason it does not know", () => {
+    expect(withdrawals(["withdrawn:The feed carried 0.1 times", "withdrawn:The feed carried 2 times", "withdrawn:Something new", "warming_up:1/14", null]))
+      .toEqual([["The whole feed was far off its usual size", 2], ["Another reason", 1]]);
+  });
 });
 
 describe("safety", () => {
@@ -34,23 +56,4 @@ describe("safety", () => {
     const s = freshness("2026-09-20T05:00:00Z", Date.parse("2026-09-23T09:00:00Z"));
     expect(s.state).toBe("stale"); expect(s.label).toMatch(/^STALE/);
   });
-});
-
-describe("audio and session are grounded in real counts", () => {
-  it("a quiet hour is silent, a peak hour is fullest, and it never decreases with activity", () => {
-    expect(notesForBeat(0.05)).toBe(0); expect(notesForBeat(1)).toBe(3);
-    let prev = 0; for (let d = 0; d <= 1; d += 0.05) { const n = notesForBeat(d); expect(n).toBeGreaterThanOrEqual(prev); prev = n; }
-  });
-  it("density is relative to the day's own peak", () => expect(densityFor([10, 20, 5])).toEqual([0.5, 1, 0.25]));
-  it("the closing screen omits things the visitor did not do instead of reporting zeros", () => {
-    const s = new Session(); const l = s.lines(1000, "2026-09-22", s.startedAt + 5000);
-    expect(l).toHaveLength(1); expect(l[0]).toContain("under a minute"); expect(l[0]).toContain("1,000");
-    s.evidenceOpened = 3; s.storiesOpened.add("x");
-    expect(s.lines(1000, "d").join(" ")).toMatch(/1 story.*3 times/);
-  });
-  it("next update is the next 05:17 UTC", () => {
-    expect(nextDailyUpdate(new Date("2026-09-23T04:00:00Z")).toISOString()).toBe("2026-09-23T05:17:00.000Z");
-    expect(nextDailyUpdate(new Date("2026-09-23T06:00:00Z")).toISOString()).toBe("2026-09-24T05:17:00.000Z");
-  });
-  it("atmosphere randomness is reproducible", () => { const a = mulberry32(seedFrom("x")), b = mulberry32(seedFrom("x")); expect([a(), a()]).toEqual([b(), b()]); });
 });
