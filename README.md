@@ -6,18 +6,19 @@ A daily record of public activity on GitHub, set like a telephone directory. A s
 
 | If you want to… | Open |
 | --- | --- |
+| See it running | [The live site](https://ananyat6979-commits.github.io/The-living-internet/) |
 | Explore the site on your machine | [Local demo setup](#quick-start-windows-powershell-vs-code) |
-| Inspect what a real day produces | [Published data](https://github.com/ananyat6979-commits/The-living-internet/tree/data) · [December 11 build](https://github.com/ananyat6979-commits/The-living-internet/actions/runs/48931103917) |
+| Inspect what a real day produces | [Published data](https://github.com/ananyat6979-commits/The-living-internet/tree/data) · [The first run that went public](https://github.com/ananyat6979-commits/The-living-internet/actions/runs/51177339577) |
 | Trace a story from public events through to the interface | [Architecture](docs/architecture.md) · [Pipeline](pipeline) · [Frontend](site) |
 
 ## What is real, and what is not (read this first)
 
 | | Status |
 |---|---|
-| Pipeline logic (ledger, detectors, claims, publish, pulse, store) | The scheduled build ran 34 Python tests with synthetic archive fixtures and recorded input-shape regressions. |
+| Pipeline logic (ledger, detectors, claims, publish, pulse, store) | 56 Python tests, run before every update, on synthetic archive files and recorded input shapes. |
 | Front-end (directory, record, day, hours, withdrawn stories, method) | 27 tests in jsdom. About 10 KB of gzipped JavaScript and two self-hosted fonts of 40 KB each. |
-| Workflow | The scheduled [build and data publication](https://github.com/ananyat6979-commits/The-living-internet/actions/workflows/update-and-deploy.yml) run on GitHub. Public Pages deployment currently fails at the deployment step. |
-| Real GH Archive data | The workflow validates and publishes real-data JSON to the [`data` branch](https://github.com/ananyat6979-commits/The-living-internet/tree/data). Daily stories require a complete, valid day. |
+| Workflow | [Runs on GitHub](https://github.com/ananyat6979-commits/The-living-internet/actions/workflows/update-and-deploy.yml) four times a day and publishes the site. Live since 22 December 2026. |
+| Real GH Archive data | The site and the [`data` branch](https://github.com/ananyat6979-commits/The-living-internet/tree/data) hold only real data, recorded since 24 September 2026. Daily stories require a complete, valid day. |
 | Visual design in a real browser | Checked in Chromium at 390, 768 and 1440 pixels wide, in light and dark, with the published data of 21 December 2026. Not checked in Safari or Firefox. |
 | Demo data | Produced by the real pipeline from invented input, and stamped `synthetic: true`. The UI shows a banner; CI refuses to deploy it. |
 
@@ -54,7 +55,7 @@ Troubleshooting:
 
 ## Trying it on REAL GitHub data (do these in order)
 
-The pipeline has never touched a real GH Archive file, so start small. All commands run in the repo root with the venv active.
+The live site already runs on real data. On your own machine, start small. All commands run in the repo root with the venv active.
 
 **1. One hourly file, about a minute. Writes nothing to the site.**
 
@@ -82,14 +83,14 @@ Each day is 24 downloads, so this takes a while. A day with a missing hour is he
 
 Your local ledger (`state\`) is not shared with GitHub Actions. For the live site, let the workflow do its own backfill (`backfill_days = 30`) rather than uploading yours.
 
-## Going live (free)
+## Running your own copy (free)
 
 1. Push to a **public** GitHub repo (Actions and Pages are free for public repos).
 2. **Settings → Pages → Source: GitHub Actions.**
 3. **Actions → update-and-deploy → Run workflow**, with `backfill_days = 30`. This seeds the ledger so stories can begin. Until the ledger holds `ledger_min_coverage_days` (14) days the site says *"Still learning what normal looks like"* instead of guessing. The first backfill downloads 30 days × 24 hourly files and may take hours; the job allows ~5.5.
 4. From then on it runs itself: the daily story at 05:17 UTC (retrying at later slots if an hour was missing) and a pulse roughly every 6 hours.
 
-**Check before trusting:** the action versions in the workflow (`checkout@v4`, `cache@v4`, `deploy-pages@v4`…) were the ones I knew; Dependabot is configured to keep them current. Verify the exact current majors.
+Dependabot proposes updates to the workflow's actions and the site's packages.
 
 ## How it stays honest
 
@@ -102,17 +103,17 @@ Your local ledger (`state\`) is not shared with GitHub Actions. For the live sit
 - **Automation is not a human moment:** repos dominated by one account, or where every name looks like a bot, are recorded but never chosen as the day's story.
 - **No fake liveness:** the pulse reports missing hours as `partial`; if there is nothing, it says `unavailable`. GH Archive lags by hours, and the UI says "a few hours ago".
 
-## What "automatic" actually means right now
+## What "automatic" means
 
-Nothing updates on its own until this repository is pushed to GitHub with the included workflow enabled (see "Going live" above). Running `pipeline.run` locally, on your own machine, is always manual: you type the command, it processes one day, and it stops.
+The live site updates on its own. The workflow runs at 05:17 UTC for the daily story and at 11:47, 17:47 and 23:47 UTC for the pulse, and every run retries days that are still missing. GitHub can start a scheduled run late, and it switches schedules off in a public repository after 60 days without activity.
 
-`python -m pipeline.check` always defaults to two days ago unless you pass `--date`, and now prints which date it is actually using, since running `check` and `run` with different (or default) dates is not a bug, each command does exactly what you told it to.
+Running `pipeline.run` on your own machine is always manual: it processes the days you ask for and stops. `python -m pipeline.check` uses the day before yesterday unless you pass `--date`, and prints the date it used.
 
 ## Known limits (deliberate honesty)
 
 - **GitHub trimmed public event payloads on 2025-10-07** (commit summaries, PR merge details). The pipeline counts *events*, not commits. Whether repository-creation events are still emitted is **measured every day** (`status.json → birth_signal`); if absent, stories say "first seen in our record", not "created".
 - **The record starts the day the pipeline first ran.** There is no 2011 here. The list of repositories that went quiet needs 90 days of silence, so it opens about three months in. The directory keeps 14 days. Depth grows daily, which is the point.
-- **Storage:** measured on synthetic data with a realistic skew, the slim ledger is ≈1.5 MB/day (≈0.5 GB/yr) at ~500k active repos/day, *if* real GitHub looks like my model. It lives in a GitHub Release (durable) plus Actions cache (fast). Real numbers will differ; check the first week.
+- **Storage:** the ledger averaged 3.4 MB a day over its first 84 recorded days, about 1.2 GB a year. It lives in a GitHub Release (durable) plus Actions cache (fast).
 - **Actions cache** is evictable; on a miss the runner re-pulls the ledger from the Release. Push failure is fatal by design.
 - **Statistics:** the percentile is the share of *other* repositories in the same activity band *that day* with fewer events, and it needs at least 20 of them; this searches hundreds of thousands of candidates, so "unusual" is an editorial threshold, not a p-value. The page lists the thresholds.
 - **Not built:** per-actor trajectories ("Show me someone"), topic classification, and a real-browser visual regression suite. I removed rather than faked them; a re-identification risk in trajectories needs a privacy design first.
