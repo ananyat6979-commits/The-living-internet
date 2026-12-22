@@ -34,13 +34,13 @@ jobs:
       LI_STORE: "1"
       BASE_PATH: /${{ github.event.repository.name }}/
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       # Previously published data (stories archive, worlds, graveyard...). Additive: a failed run never loses it.
       - name: Restore last published data
         run: .github/scripts/restore-data.sh
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with: { python-version: "3.12", cache: pip }
       - run: pip install -r requirements.txt
 
@@ -49,7 +49,7 @@ jobs:
 
       - name: Restore ledger cache
         id: ledger-cache
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: state/ledger
           key: ledger-none
@@ -71,12 +71,12 @@ jobs:
 
       - name: Save ledger cache
         if: success()
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         with:
           path: state/ledger
           key: ledger-${{ github.run_id }}
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with: { node-version: 22, cache: npm, cache-dependency-path: site/package-lock.json }
 
       - name: Site tests (run against generated demo data, never against production data)
@@ -108,7 +108,7 @@ jobs:
           git add -A && git commit -q -m "data $(date -u +%FT%TZ)"
           git push -q --force "https://x-access-token:${GH_TOKEN}@github.com/${{ github.repository }}.git" data
 
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/upload-pages-artifact@v5
         with: { path: site/dist }
 
   deploy:
@@ -119,4 +119,4 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5

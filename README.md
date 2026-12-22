@@ -15,7 +15,7 @@ A daily record of public activity on GitHub, set like a telephone directory. A s
 
 | | Status |
 |---|---|
-| Pipeline logic (ledger, detectors, claims, publish, pulse, store) | 56 Python tests, run before every update, on synthetic archive files and recorded input shapes. |
+| Pipeline logic (ledger, detectors, claims, publish, pulse, store) | 56 Python tests, run on every pull request and before every update, on synthetic archive files and recorded input shapes. |
 | Front-end (directory, record, day, hours, withdrawn stories, method) | 27 tests in jsdom. About 10 KB of gzipped JavaScript and two self-hosted fonts of 40 KB each. |
 | Workflow | [Runs on GitHub](https://github.com/ananyat6979-commits/The-living-internet/actions/workflows/update-and-deploy.yml) by schedule, usually two to four times a day, and publishes the site. Live since 22 December 2026. |
 | Real GH Archive data | The site and the [`data` branch](https://github.com/ananyat6979-commits/The-living-internet/tree/data) hold only real data, recorded since 24 September 2026. Daily stories require a complete, valid day. |
