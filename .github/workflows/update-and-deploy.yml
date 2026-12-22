@@ -38,13 +38,7 @@ jobs:
 
       # Previously published data (stories archive, worlds, graveyard...). Additive: a failed run never loses it.
       - name: Restore last published data
-        run: |
-          if git ls-remote --exit-code --heads origin data >/dev/null 2>&1; then
-            git fetch --depth=1 origin data
-            mkdir -p site/public/data && git --work-tree=site/public/data checkout FETCH_HEAD -- .
-            git reset -q
-            echo "restored $(find site/public/data -name '*.json' | wc -l) files"
-          else echo "no data branch yet (first run)"; fi
+        run: .github/scripts/restore-data.sh
 
       - uses: actions/setup-python@v5
         with: { python-version: "3.12", cache: pip }
@@ -63,9 +57,11 @@ jobs:
 
       - name: "Daily story (exit 3 means held: incomplete or invalid day; previous state untouched)"
         id: daily
+        env:
+          BACKFILL_DAYS: ${{ inputs.backfill_days || 2 }}
         run: |
           set +e
-          python -m pipeline.run --backfill "${{ inputs.backfill_days || 2 }}"
+          python -m pipeline.run --backfill "$BACKFILL_DAYS"
           rc=$?
           echo "rc=$rc" >> "$GITHUB_OUTPUT"
           [ $rc -eq 0 ] || [ $rc -eq 3 ]
