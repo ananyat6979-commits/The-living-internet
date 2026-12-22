@@ -127,7 +127,6 @@ pipeline/   source.py ingest.py ledger.py detect.py claims.py stories.py
 tests/      offline pipeline tests
 site/       Vite + strict TypeScript, no runtime dependencies, ~10 KB JS
   src/lib/  directory.ts (the names) charts.ts dayview.ts held.ts format.ts data.ts dom.ts
-            data.ts dom.ts audio.ts session.ts
 .github/    update-and-deploy.yml  dependabot.yml
 ```
 
