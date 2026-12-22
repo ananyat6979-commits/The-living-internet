@@ -19,9 +19,23 @@ def _run(args, runner=subprocess.run, check=True):
     return runner(args, capture_output=True, text=True, check=check)
 
 
+class StoreError(RuntimeError):
+    pass
+
+
+def _missing_release(r: subprocess.CompletedProcess[str]) -> bool:
+    """True only when GitHub says the release does not exist. Any other failure is an error, because
+    treating it as an empty store would forget every day we have recorded."""
+    if r.returncode == 0:
+        return False
+    if "release not found" in r.stderr.lower():
+        return True
+    raise StoreError(f"could not read the ledger store: {r.stderr.strip() or f'gh exit {r.returncode}'}")
+
+
 def remote_days(runner=subprocess.run) -> list[str]:
     r = _run(["gh", "release", "view", TAG, "--json", "assets", "-q", ".assets[].name"], runner, check=False)
-    if r.returncode != 0:
+    if _missing_release(r):
         return []
     return sorted(m.group(1) for n in r.stdout.split() if (m := _NAME.match(n)))
 
@@ -45,7 +59,7 @@ def pull_missing(runner=subprocess.run) -> list[str]:
 def push(day: str, runner=subprocess.run):
     """Upload one day's ledger. Creates the release on first use. A failure here is FATAL by design:
     a ledger day that exists only on a disposable runner is a hole in the project's memory."""
-    if _run(["gh", "release", "view", TAG], runner, check=False).returncode != 0:
+    if _missing_release(_run(["gh", "release", "view", TAG], runner, check=False)):
         _run(["gh", "release", "create", TAG, "--title", "Ledger store", "--notes",
               "Per-repository daily activity ledger (Parquet). Machine-managed; do not edit."], runner)
     src = ledger.ledger_path(day)

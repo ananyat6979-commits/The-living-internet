@@ -22,8 +22,11 @@ def spec_for(day: str) -> dict:
         # 3 distinct bot accounts (not the same login 3x): after the synth.py fix, an identical login
         # now correctly collapses to one shared actor_id, so this must use 3 different bot logins to
         # keep testing "actors=3, all of them bot-shaped" rather than accidentally testing actors=1.
-        s["botmix/y"] = {"id": 66, "events": 300, "actors": 3, "types": {"PushEvent": 1},
+        s["botmix/y"] = {"id": 66, "events": 120, "actors": 3, "types": {"PushEvent": 1},
                           "logins": ["dependabot[bot]", "renovate[bot]", "snyk-bot"]}
+    if d >= TARGET - timedelta(30):     # enough steady repos in spike/proj's activity band for a percentile to mean something
+        for i in range(24):
+            s[f"peer/steady{i}"] = {"id": 700 + i, "events": 100 + i % 3, "actors": 2, "types": {"PushEvent": 1}}
     s["spike/proj"] = {"id": 33, "events": 160 if day == T else 10, "actors": 9 if day == T else 2,
                        "types": {"PushEvent": 4, "ForkEvent": 1, "IssuesEvent": 1}}
     if d < START + timedelta(8):

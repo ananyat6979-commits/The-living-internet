@@ -9,8 +9,8 @@ Key correctness properties
   missing repo-days counted as 0 (not skipped).
 * A repo needs enough ledger COVERAGE before we judge it (warm-up guard). Without
   history we say so; we never invent a baseline.
-* Percentile is computed against repo-days of comparable scale (same log10 event band),
-  not against all repos. "Unusual for a repo like this", not "bigger than a tiny repo".
+* Percentile is computed against the OTHER repos of comparable scale that day (same log10 event band),
+  not against all repos, and a repo below METHOD.min_percentile is never a growth story. "Unusual for a repo like this", not "bigger than a tiny repo".
 """
 from __future__ import annotations
 import duckdb
@@ -23,6 +23,12 @@ def cov_expr(day: str) -> str:
     observed are unknown, not zero. (Days we observed with no rows for a repo ARE zero.)"""
     return (f"(SELECT count(DISTINCT day) FROM ledger WHERE day < CAST('{day}' AS DATE) "
             f"AND day >= CAST('{day}' AS DATE) - {M.baseline_days})")
+
+
+def _observed_days_cte() -> str:
+    """Observed ledger days, numbered in order. The difference between two numbers counts observed days
+    only, so a day we never recorded is unknown and never adds to a silence."""
+    return "observed AS (SELECT day, row_number() OVER (ORDER BY day) AS n FROM (SELECT DISTINCT day FROM ledger))"
 
 
 def baseline_divisor(con, day: str) -> int:
@@ -62,17 +68,19 @@ def growth(con, day: str) -> list[dict]:
         FROM today t LEFT JOIN win w USING (repo_id)
         WHERE t.events >= {M.min_events_today} AND t.actors >= {M.min_distinct_actors_today}
           AND {cov_expr(day)} >= {M.min_baseline_days_observed}
-    ), peers AS (
-        SELECT band, count(*) AS n, quantile_cont(events, {M.min_percentile}) AS p_cut
-        FROM scored GROUP BY band
+    ), ranked AS (
+        SELECT *, count(*) OVER (PARTITION BY band) - 1               AS peer_n,
+               rank() OVER (PARTITION BY band ORDER BY events) - 1    AS peers_below
+        FROM scored
     )
-    SELECT s.*, p.n AS peer_n, p.p_cut,
+    SELECT s.*,
            s.events / greatest(s.baseline_mean, 0.5)                    AS fold,
            s.events - s.baseline_mean                                   AS excess,
-           (SELECT count(*) FROM scored x WHERE x.band = s.band AND x.events <= s.events) * 1.0
-               / p.n                                                    AS peer_percentile
-    FROM scored s JOIN peers p USING (band)
+           s.peers_below * 1.0 / s.peer_n                               AS peer_percentile
+    FROM ranked s
     WHERE s.active_days >= 3
+      AND s.peer_n >= {M.min_peers}
+      AND s.peers_below >= {M.min_percentile} * s.peer_n
       AND s.events / greatest(s.baseline_mean, 0.5) >= {M.min_fold}
       AND s.events - s.baseline_mean >= {M.min_absolute_excess}
     ORDER BY excess DESC, s.repo_id LIMIT 60
@@ -92,14 +100,17 @@ def resurrection(con, day: str) -> list[dict]:
                sum(events) FILTER (WHERE day < CAST('{day}' AS DATE))           AS prior_events,
                min(day)                                                         AS first_seen_day
         FROM ledger GROUP BY repo_id
-    )
+    ),
+    {_observed_days_cte()}
     SELECT t.repo_id, t.repo_name, t.events, t.actors, t.human_like_actors, t.top_actor_share,
            t.pushes, t.pull_requests, t.issues, t.comments, t.forks, t.stars, t.releases,
            h.last_prior_day, h.prior_active_days, h.prior_peak, h.prior_events, h.first_seen_day,
-           date_diff('day', h.last_prior_day, CAST('{day}' AS DATE)) - 1 AS silent_days
+           now.n - was.n - 1 AS silent_days,
+           date_diff('day', was.day, now.day) - (now.n - was.n) AS unobserved_days
     FROM today t JOIN hist h USING (repo_id)
-    WHERE h.last_prior_day IS NOT NULL
-      AND date_diff('day', h.last_prior_day, CAST('{day}' AS DATE)) - 1 >= {M.resurrection_min_silent_days}
+    JOIN observed was ON was.day = h.last_prior_day
+    JOIN observed now ON now.day = t.day
+    WHERE now.n - was.n - 1 >= {M.resurrection_min_silent_days}
       AND h.prior_active_days >= {M.resurrection_min_prior_active_days}
       AND t.events >= {M.resurrection_min_events_today}
     ORDER BY silent_days DESC, t.events DESC, t.repo_id LIMIT 40
@@ -117,11 +128,14 @@ def graveyard(con, day: str) -> list[dict]:
                arg_max(day, events * 1000000 - CAST(epoch(day) / 86400 AS BIGINT)) AS peak_day,   -- ties: EARLIEST day, never arbitrary
                max(actors) AS peak_actors
         FROM ledger WHERE day <= CAST('{day}' AS DATE) GROUP BY repo_id
-    )
-    SELECT *, date_diff('day', last_day, CAST('{day}' AS DATE)) AS silent_days
+    ),
+    {_observed_days_cte()}
+    SELECT hist.*, now.n - was.n AS silent_days
     FROM hist
+    JOIN observed was ON was.day = hist.last_day
+    CROSS JOIN (SELECT max(n) AS n FROM observed WHERE day <= CAST('{day}' AS DATE)) now
     WHERE peak_events >= {M.graveyard_min_peak_events}
-      AND date_diff('day', last_day, CAST('{day}' AS DATE)) >= {M.graveyard_min_silent_days}
+      AND now.n - was.n >= {M.graveyard_min_silent_days}
       AND active_days >= 5
     ORDER BY total_events DESC, repo_id LIMIT 40
     """
@@ -160,6 +174,7 @@ def newcomers(con, day: str) -> list[dict]:
     FROM ledger t JOIN first_seen f USING (repo_id)
     WHERE t.day = CAST('{day}' AS DATE) AND f.first_day = t.day
       AND t.events >= {M.min_events_today} AND t.actors >= {M.min_distinct_actors_today}
+      AND NOT regexp_matches(t.repo_name, '{M.lure_name_pattern}', 'i')
     ORDER BY t.events DESC, t.repo_id LIMIT 40
     """
     return _rows(con, q)
@@ -174,6 +189,19 @@ def birth_signal_health(con, day: str) -> dict:
     r = con.execute(f"SELECT coalesce(sum(repo_creates),0), coalesce(sum(branch_creates),0), count(*) FROM ledger WHERE day = CAST('{day}' AS DATE)").fetchone()
     return {"repo_create_events": int(r[0]), "branch_create_events": int(r[1]), "repos_active": int(r[2]),
             "birth_signal_present": bool(r[0] > 0)}
+
+
+def volume_check(con, day: str) -> dict:
+    """Compare the day's total with the median recorded day. All 24 files can be present while GH Archive
+    itself carries far fewer events; repositories then look silent or loud only because the feed changed."""
+    events, median = con.execute(f"""
+        WITH totals AS (SELECT day, sum(events) AS n FROM ledger
+                        WHERE day <= CAST('{day}' AS DATE) AND day >= CAST('{day}' AS DATE) - {M.baseline_days} GROUP BY day)
+        SELECT max(n) FILTER (WHERE day = CAST('{day}' AS DATE)), median(n) FILTER (WHERE day < CAST('{day}' AS DATE)) FROM totals
+    """).fetchone()
+    ratio = round(float(events) / float(median), 4) if events and median else None
+    return {"events": int(events or 0), "median_events": int(median) if median else None, "ratio": ratio,
+            "comparable": ratio is None or M.min_volume_ratio <= ratio <= M.max_volume_ratio}
 
 
 def _rows(con, q):

@@ -8,7 +8,7 @@ export interface Claim {
   evidence: Record<string, unknown>;
 }
 export interface Beat { beat: string; visual: string; text?: string; claims: string[]; }
-export interface SeriesPt { d: string; e: number | null; }   // e === null => before our record (unknown, NOT zero)
+export interface SeriesPt { d: string; e: number | null; }   // e === null => a day missing from our record (unknown, NOT zero)
 export interface EvidenceEvent { id: string; t: string; type: string; action: string | null; file: string; sha256: string | null; }
 export interface Evidence { repo_id: number; day: string; total: number; shown: number; events: EvidenceEvent[]; }
 export interface Story {
@@ -16,7 +16,7 @@ export interface Story {
   repo: string; repo_id: number; title: string; hook: string;
   automation_shaped: boolean; automation_reason: string;
   claims: Claim[]; beats: Beat[]; provenance_sha: string;
-  series: SeriesPt[]; evidence: Evidence;
+  series: SeriesPt[]; evidence: Evidence; correction?: string;
 }
 export interface Latest {
   date: string; generated_at: string; events: number; actors: number; repositories: number;
@@ -27,6 +27,7 @@ export interface Status {
   status: string; last_success: string; source_date: string; hours: string; events: number;
   rejected_lines: number; reject_rate: number; candidates: number; ledger_days: number;
   birth_signal: { repo_create_events: number; branch_create_events: number; repos_active: number; birth_signal_present: boolean };
+  volume?: { events: number; median_events: number | null; ratio: number | null; comparable: boolean };
   pipeline_version: string; engine_version: string; synthetic?: boolean;
 }
 export interface WorldNode { id: number; n: string; x: number; y: number; e: number; a: number; f: number; p: number; r: number; }

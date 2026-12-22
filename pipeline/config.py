@@ -24,7 +24,11 @@ class Method:
     # --- growth / spike ---
     min_fold: float = 4.0
     min_absolute_excess: int = 30
-    min_percentile: float = 0.995       # vs comparable repo-days
+    min_percentile: float = 0.995       # share of OTHER repos in the same activity band that day with fewer events
+    min_peers: int = 20                 # fewer other repos than this and the percentile means nothing
+    # --- upstream volume: outside this range of the median day, today is not comparable with the record ---
+    min_volume_ratio: float = 0.5
+    max_volume_ratio: float = 2.0
     # --- resurrection ---
     resurrection_min_silent_days: int = 60   # observed-silent gap before today
     resurrection_min_prior_active_days: int = 5
@@ -35,8 +39,11 @@ class Method:
     # --- fork burst ---
     fork_min_forks: int = 25
     fork_min_fold: float = 6.0
+    # --- newcomers: names that advertise cracks, cheats or money bots. Partial by nature, and it only
+    # decides what we feature: the repository stays in the ledger and in every count. ---
+    lure_name_pattern: str = r"activat(or|ion)|massgrave|kms[-_]?(auto|pico)|crack(ed)?([-_.]|$)|key[-_]?gen|serial[-_]?key|cheat|aimbot|wallhack|spoofer|executor|(trading|sniper|arbitrage|mev)[-_]?bot|fl[-_]studio|windows[-_]animated|free[-_]download"
     # --- bot / automation suppression ---
-    bot_login_suffixes: tuple = ("[bot]", "-bot", "bot")   # matched on login
+    bot_login_suffixes: tuple = ("[bot]", "-bot", "_bot")   # matched on login
     max_top_actor_share: float = 0.80   # one actor > 80% of a repo's events => automation-shaped
     # --- selection ---
     diversity_penalty: float = 0.35     # per already-featured archetype in the last 7 days

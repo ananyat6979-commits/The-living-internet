@@ -151,10 +151,10 @@ function worldSection(b: Bundle, world: WorldView): HTMLElement {
   const rankOf = (id: number) => sorted.findIndex((x) => x.id === id);
   const plainKind = (n: WorldNode): string => {
     if (n.r > 0) return "put out a release";
-    if (n.f > n.a) return "was forked by more people than it has contributors";
-    if (n.p > 0 && n.p >= n.e * 0.3) return "was mostly pull requests being reviewed and merged";
-    if (n.a === 1) return "had activity from a single account, so this may be one person's own project";
-    return "had ordinary day-to-day activity: code pushed, issues discussed";
+    if (n.f > n.a) return "had more forks than active accounts";
+    if (n.p > 0 && n.p >= n.e * 0.3) return "had a large share of pull request activity";
+    if (n.a === 1) return "had activity from a single account";
+    return "had a mix of pushes, issues and other events";
   };
 
   const show = (n: WorldNode) => {
@@ -229,12 +229,19 @@ const REASONS = (held: string | null): string => {
     const [have, need] = (held.split(":")[1] ?? "").split("/");
     return `We have ${have} of the ${need} days of record we need before we can say what "normal" looks like for a repository. Until then we would rather say nothing than guess.`;
   }
+  if (held.startsWith("volume_break")) {
+    const share = Math.round(Number(held.split(":")[1]) * 100);
+    return `The public feed carried ${share}% of its usual number of events. Any single repository would look unusual next to that, so we chose none.`;
+  }
+  if (held.startsWith("withdrawn")) return `We published a story for this day and took it back. ${held.slice("withdrawn:".length)}`;
   return "Something may have been loud, but nothing was both unusual enough and clearly not a script.";
 };
 function quietDay(b: Bundle, date: string): HTMLElement {
   // For the latest day the freshly published `latest.json` is the authority; the archive index is for past days.
   const held = date === b.latest.date ? b.latest.held_reason : (b.index.stories.find((r) => r.date === date)?.held_reason ?? null);
-  const title = held?.startsWith("warming_up") ? "Still learning what normal looks like" : "Nothing crossed the line";
+  const title = held?.startsWith("warming_up") ? "Still learning what normal looks like"
+    : held?.startsWith("volume_break") ? "The feed itself changed"
+    : held?.startsWith("withdrawn") ? "Story withdrawn" : "Nothing crossed the line";
   return h("section", { class: "step", "data-mode": "silence" }, h("div", { class: "card" },
     h("p", { class: "kicker" }, date), h("p", { class: "word" }, title), h("p", {}, REASONS(held)),
     h("p", { class: "fine" }, "A day with no story is still a day. It is in the archive too.")));

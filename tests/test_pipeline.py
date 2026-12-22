@@ -1,5 +1,5 @@
 import json, pytest
-from conftest import TARGET, fake_source, backfill
+from conftest import TARGET, fake_source, backfill, spec_for
 from pipeline import run, publish, source, ingest, ledger
 
 T = TARGET.isoformat()
@@ -249,3 +249,119 @@ def test_singular_counts_read_grammatically_in_every_published_claim(env):
     text = " ".join(c["text"] for c in story["claims"])
     for bad in ("1 accounts", "1 events", "1 public events", "1 forks", "1 pushes", "1 pull-request events", "1 issue events", "1 comments"):
         assert bad not in text, f"{bad!r} found in: {text}"
+
+
+def _drop_days(days):
+    import shutil
+    for d in days:
+        shutil.rmtree(ledger.ledger_path(d).parent)
+
+
+def _detect_con(env):
+    con = ingest.connect()
+    ingest.load_day(con, fake_source(env, T).glob(), T); ledger.build_repo_day(con, T); ledger.attach(con)
+    return con
+
+
+def test_unobserved_days_are_never_counted_as_silence(env):
+    from datetime import timedelta
+    from pipeline import detect
+    backfill(env)
+    full = next(r for r in detect.resurrection(_detect_con(env), T) if r["repo_name"] == "ghost/oldtool")
+    dead = next(r for r in detect.graveyard(_detect_con(env), T) if r["repo_name"] == "dead/proj")
+    assert full["unobserved_days"] == 0
+    gaps = [(TARGET - timedelta(days=i)).isoformat() for i in (5, 9, 10, 20)]
+    _drop_days(gaps)
+    con = _detect_con(env)
+    row = next(r for r in detect.resurrection(con, T) if r["repo_name"] == "ghost/oldtool")
+    assert (row["silent_days"], row["unobserved_days"]) == (full["silent_days"] - 4, 4)
+    assert next(r for r in detect.graveyard(con, T) if r["repo_name"] == "dead/proj")["silent_days"] == dead["silent_days"] - 4
+    assert all(p["e"] is None for p in run.repo_series(con, 22, T) if p["d"] in gaps)
+
+
+def test_a_long_gap_that_is_mostly_unobserved_is_not_a_resurrection(env):
+    from datetime import timedelta
+    from pipeline import detect
+    backfill(env)
+    _drop_days([(TARGET - timedelta(days=i)).isoformat() for i in range(1, 60)])
+    assert detect.resurrection(_detect_con(env), T) == []
+
+
+def test_growth_must_clear_the_published_percentile_and_never_ranks_against_itself(env, monkeypatch):
+    from pipeline import detect
+    backfill(env)
+    con = _detect_con(env)
+    row = next(r for r in detect.growth(con, T) if r["repo_name"] == "spike/proj")
+    assert row["peers_below"] == row["peer_n"] == 25                    # 24 steady repos and one bot mix, itself excluded
+    con.execute("CREATE OR REPLACE TABLE l AS SELECT * FROM ledger")
+    con.execute(f"UPDATE l SET events = 500 WHERE repo_name = 'peer/steady0' AND day = CAST('{T}' AS DATE)")
+    con.execute("CREATE OR REPLACE VIEW ledger AS SELECT * FROM l")
+    assert "spike/proj" not in {r["repo_name"] for r in detect.growth(con, T)}      # 24 of 25 is 96%
+
+
+def test_growth_needs_enough_peers_for_a_percentile(env):
+    from pipeline import detect
+    backfill(env)
+    con = _detect_con(env)
+    con.execute("CREATE OR REPLACE TABLE l AS SELECT * FROM ledger WHERE repo_name IS NULL OR repo_name NOT LIKE 'peer/%'")
+    con.execute("CREATE OR REPLACE VIEW ledger AS SELECT * FROM l")
+    assert detect.growth(con, T) == []
+
+
+def test_a_day_is_finished_when_published_not_when_its_ledger_exists():
+    recorded = [f"2026-09-{d:02d}" for d in range(1, 23)]
+    published = set(recorded) - {"2026-09-05", "2026-09-06", "2026-09-07", "2026-09-21"}
+    todo = run.plan_days("2026-09-22", 2, published, recorded)
+    assert "2026-09-21" in todo and "2026-09-22" not in todo               # published days are not downloaded again
+    assert len(todo) == 3 and todo == sorted(todo)
+    seen = {d for t in ("2026-09-22", "2026-09-23") for d in run.plan_days(t, 2, published, recorded)}
+    assert {"2026-09-05", "2026-09-06", "2026-09-07"} <= seen              # every old gap gets its turn
+    assert run.plan_days("2026-09-22", 2, set(), []) == ["2026-09-20", "2026-09-21", "2026-09-22"]
+
+
+def test_a_late_day_joins_the_archive_without_replacing_the_front_page(env):
+    from datetime import timedelta
+    backfill(env)
+    run.process_day(T, fake_source(env, T), out=env["out"])
+    before = (env["out"] / "latest.json").read_text()
+    late = (TARGET - timedelta(days=3)).isoformat()
+    run.process_day(late, fake_source(env, late), out=env["out"])
+    assert (env["out"] / "latest.json").read_text() == before
+    dates = [s["date"] for s in json.loads((env["out"] / "stories" / "index.json").read_text())["stories"]]
+    assert dates == [T, late]
+
+
+def test_a_break_in_upstream_volume_holds_the_story_and_is_published(env):
+    backfill(env)
+    spec = {k: v for k, v in spec_for(T).items() if not k.startswith("peer/")}
+    from pipeline import synth
+    synth.write_day(env["raw"], T, spec, background_repos=0)
+    src = source.acquire_day(T, fetch=lambda d, h: source.path_for(d, h))
+    res = run.process_day(T, src, out=env["out"])                       # all 24 files, about a third of the events
+    status = json.loads((env["out"] / "status.json").read_text())
+    assert status["hours"] == "24/24" and status["volume"]["comparable"] is False
+    assert res["story"] is None and res["held"].startswith("volume_break:0.")
+    row = json.loads((env["out"] / "stories" / "index.json").read_text())["stories"][0]
+    assert row["title"] == "The feed itself changed"
+
+
+def test_lure_names_are_recorded_but_never_featured_as_newcomers():
+    import re
+    from pipeline.config import METHOD
+    lure = re.compile(METHOD.lure_name_pattern, re.I)
+    for name in ("a/massgrave-activator", "a/fl-studio-audio", "a/windows-animated-wallpapers", "a/solana-trading-bot-v3", "a/Photoshop-Crack"):
+        assert lure.search(name), name
+    for name in ("facebook/react", "wg/keycloak", "a/crackle-viewer", "a/chatbot", "a/fluentui", "a/studio"):
+        assert not lure.search(name), name
+
+
+def test_newcomer_query_drops_lure_names(env):
+    from pipeline import detect
+    backfill(env)
+    con = _detect_con(env)
+    con.execute("CREATE OR REPLACE TABLE l AS SELECT * FROM ledger")
+    con.execute(f"INSERT INTO l SELECT * REPLACE (901 AS repo_id, 'new/honest-tool' AS repo_name, CAST('{T}' AS DATE) AS day, 90 AS events, 9 AS actors) FROM l LIMIT 1")
+    con.execute("INSERT INTO l SELECT * REPLACE (902 AS repo_id, 'new/office-activator' AS repo_name) FROM l WHERE repo_id = 901")
+    con.execute("CREATE OR REPLACE VIEW ledger AS SELECT * FROM l")
+    names = {r["repo_name"] for r in detect.newcomers(con, T)}
+    assert "new/honest-tool" in names and "new/office-activator" not in names

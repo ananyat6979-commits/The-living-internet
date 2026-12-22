@@ -12,6 +12,7 @@ const S = (...e: (number | null)[]): SeriesPt[] => e.map((v, i) => ({ d: `d${i}`
 describe("silence is measured, not assumed", () => {
   it("counts consecutive OBSERVED zero days before today", () => expect(silentGap(S(5, 7, 0, 0, 0, 0, 9))).toEqual({ length: 4, priorIdx: 1, complete: true }));
   it("reports a lower bound when the record starts mid-silence (null = unknown, not zero)", () => expect(silentGap(S(null, null, 0, 0, 9))).toEqual({ length: 2, priorIdx: -1, complete: false }));
+  it("skips unobserved days inside the silence instead of counting or stopping at them", () => expect(silentGap(S(5, 0, null, 0, null, 9))).toEqual({ length: 2, priorIdx: 0, complete: true }));
   it("no gap when yesterday was active", () => expect(silentGap(S(0, 4, 9))?.length).toBe(0));
   it("baseline excludes unknown days and counts silent days as zero", () => expect(observedMean(S(null, null, 10, 0, 0, 10, 99))).toEqual({ mean: 5, days: 4 }));
   it("roles mark the gap, past, unknown and today", () => expect(roles(S(null, 5, 0, 0, 9))).toEqual(["unknown", "past", "gap", "gap", "today"]));

@@ -1,6 +1,6 @@
 """Daily orchestrator.
 
-    python -m pipeline.run                # yesterday UTC (+ backfills up to 2 previous unprocessed days)
+    python -m pipeline.run                # yesterday UTC, plus recent and older days still missing from the archive
     python -m pipeline.run --date 2026-09-22
     python -m pipeline.run --demo         # synthetic, clearly-labelled, offline
 
@@ -29,9 +29,9 @@ def _history(con, day, n=120):
 
 
 def repo_series(con, repo_id: int, day: str, n: int = 120) -> list[dict]:
-    """Daily events for one repo over the last n days. Days before our ledger began are null
+    """Daily events for one repo over the last n days. Days missing from our ledger are null
     (UNKNOWN to us), never zero: absence of our observation is not absence of activity."""
-    first = con.execute("SELECT min(day) FROM ledger").fetchone()[0]
+    observed = {d for (d,) in con.execute("SELECT DISTINCT day FROM ledger").fetchall()}
     got = dict(con.execute(
         "SELECT day, events FROM ledger WHERE repo_id = ? AND day <= CAST(? AS DATE) AND day > CAST(? AS DATE) - ?::INTEGER",
         [repo_id, day, day, n]).fetchall())
@@ -39,7 +39,7 @@ def repo_series(con, repo_id: int, day: str, n: int = 120) -> list[dict]:
     out = []
     for i in range(n):
         d = d0 + timedelta(days=i)
-        out.append({"d": d.isoformat(), "e": None if d < first else int(got.get(d, 0))})
+        out.append({"d": d.isoformat(), "e": None if d not in observed else int(got.get(d, 0))})
     return out
 
 
@@ -72,9 +72,12 @@ def process_day(day: str, source, *, out: Path = OUT, con=None):
     det = {"resurrection": detect.resurrection(con, day), "growth": detect.growth(con, day),
            "fork": detect.fork_burst(con, day), "newcomer": detect.newcomers(con, day)}
     health = detect.birth_signal_health(con, day)
+    volume = detect.volume_check(con, day)
     prior = _read(out / "stories" / "index.json", {"stories": []})["stories"]
     recent = [s["archetype"] for s in prior if s["date"] < day][:7]
     cands, chosen, held = stories.make_stories(day, det, health, recent, n_days)
+    if chosen and not volume["comparable"]:
+        chosen, held = None, f"volume_break:{volume['ratio']}"
 
     gy = [{"repo_id": int(r["repo_id"]), "repo": r["repo_name"], "silent_days": int(r["silent_days"]),
            "peak_events": int(r["peak_events"]), "peak_day": str(r["peak_day"]), "first_day": str(r["first_day"]),
@@ -85,11 +88,27 @@ def process_day(day: str, source, *, out: Path = OUT, con=None):
     if chosen:
         extras = {"series": repo_series(con, chosen["repo_id"], day), "evidence": evidence_sample(con, chosen["repo_id"], day, source)}
     arts = publish.build_artifacts(day=day, source=source, accounting=acct, day_totals=day_totals, hourly=hourly,
-                                   top_repos=[], chosen=chosen, candidates=cands, held_reason=held, birth_health=health,
+                                   top_repos=[], chosen=chosen, candidates=cands, held_reason=held, birth_health=health, volume=volume,
                                    ledger_days=n_days, graveyard_rows=gy, history_rows=_history(con, day),
                                    prior_stories=prior, world=wld, extras=extras)
-    publish.promote(arts, out)
+    newest = _read(out / "latest.json", {}).get("date", "")
+    publish.promote(publish.archive_only(arts, day) if day < newest else arts, out)
     return {"status": "published", "date": day, "events": day_totals["events"], "story": chosen["id"] if chosen else None, "held": held}
+
+
+def plan_days(target: str, backfill: int, published: set[str], recorded: list[str], retry: int = 2) -> list[str]:
+    """Unpublished days to process, oldest first: the recent window, plus a few older gaps.
+
+    A day is finished when it is PUBLISHED, not when its ledger exists: a run can store the ledger and
+    then fail before the archive is pushed. Older gaps rotate with the date, so one hour that never
+    appears upstream cannot block the others."""
+    last = _date.fromisoformat(target)
+    recent = [last - timedelta(days=i) for i in range(backfill + 1)]
+    first = _date.fromisoformat(recorded[0]) if recorded else recent[-1]
+    older = [d for i in range((recent[-1] - first).days) if (d := first + timedelta(days=i)).isoformat() not in published]
+    start = last.toordinal() * retry % len(older) if older else 0
+    retried = (older[start:] + older[:start])[:retry]
+    return sorted(d.isoformat() for d in {*recent, *retried} if d.isoformat() not in published)
 
 
 def _cleanup(day: str):
@@ -106,9 +125,8 @@ def main(argv=None):
     if use_store:
         print(json.dumps({"store": "pulled", "days": store.pull_missing()}))
     target = a.date or (datetime.now(timezone.utc).date() - timedelta(days=1)).isoformat()
-    done = set(ledger.ledger_days())
-    todo = [target] if a.date else [(datetime.fromisoformat(target) - timedelta(days=i)).date().isoformat() for i in reversed(range(a.backfill + 1))]
-    todo = [d for d in todo if d not in done or d == target]
+    published = {s["date"] for s in _read(OUT / "stories" / "index.json", {"stories": []})["stories"]}
+    todo = [target] if a.date else plan_days(target, a.backfill, published, ledger.ledger_days())
     rc = 0
     for d in todo:
         try:

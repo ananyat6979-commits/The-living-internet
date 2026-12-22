@@ -60,6 +60,16 @@ describe.skipIf(!haveData)("the whole app, booted in jsdom on the pipeline's rea
     expect(txt).toMatch(/3 of the 14 days of record/); expect(document.querySelector("#story-root .claim")).toBeNull();
   });
 
+  it("a withdrawn story gives its reason, and a corrected one says so", async () => {
+    const latest = readJSON<Latest>("latest.json"), story = readJSON<Story>("stories/2026-09-22.json");
+    stubFetch({ "latest.json": { ...latest, story_id: null, held_reason: "withdrawn:The silence was shorter." } });
+    await boot();
+    expect(document.querySelector("#story-root")!.textContent).toMatch(/Story withdrawn.*took it back\. The silence was shorter\./);
+    stubFetch({ "stories/2026-09-22.json": { ...story, correction: "Numbers were corrected." } });
+    await boot();
+    expect(document.querySelector("#story-root .card--title")!.textContent).toContain("Correction: Numbers were corrected.");
+  });
+
   it("when nothing has been published it shows an honest empty state, not fake content", async () => {
     stubFetch({ "latest.json": null }); vi.resetModules(); document.body.innerHTML = `<div id="app"></div>`; await import("../main");
     await vi.waitFor(() => expect(document.querySelector(".unavailable")).not.toBeNull());

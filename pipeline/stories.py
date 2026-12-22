@@ -34,8 +34,10 @@ def automation_shaped(r: dict) -> tuple[bool, str]:
 def build_resurrection(r, day):
     rid, name = r["repo_id"], r["repo_name"]
     c = {}
+    missing = int(r["unobserved_days"])
+    gap_note = f" Our record has no data for {plural(missing, 'other day')} in that stretch." if missing else ""
     c["silent"] = Claim(f"res:{rid}:silent", "observed",
-        f"We observed no public events for {name} for {fmt_int(r['silent_days'])} days, until {day}.",
+        f"We observed no public events for {name} on {fmt_int(r['silent_days'])} recorded days in a row, until {day}.{gap_note}",
         "silent_days", int(r["silent_days"]), "days", _ev("last_prior_day → day", day, rid))
     c["before"] = Claim(f"res:{rid}:before", "observed",
         f"Before that gap it appeared on {fmt_int(r['prior_active_days'])} different days in our ledger, with a peak of {fmt_int(r['prior_peak'])} events in one day.",
@@ -74,7 +76,7 @@ def build_growth(r, day):
         f"That is {fmt_fold(r['fold'])} its usual level, {fmt_int(r['excess'])} events above it.",
         "fold", round(float(r["fold"]), 2), "×", _ev("events / max(baseline_mean, 0.5)", day, rid))
     c["peer"] = Claim(f"gro:{rid}:peer", "derived",
-        f"Among the {fmt_int(r['peer_n'])} repositories of similar size that day, it ranked above {r['peer_percentile']*100:.1f}%.",
+        f"It had more events that day than {fmt_int(r['peers_below'])} of the {fmt_int(r['peer_n'])} other repositories in the same activity band.",
         "peer_percentile", round(float(r["peer_percentile"]), 4), "fraction", _ev("same log10(events) band", day, rid))
     c["interp"] = Claim(f"gro:{rid}:interp", "interpretation", "This looks unusual for this repository, and for repositories its size.")
     c["unknown"] = Claim(f"gro:{rid}:unk", "unknown",

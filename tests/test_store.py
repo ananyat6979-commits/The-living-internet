@@ -4,15 +4,16 @@ from pipeline import ledger, store
 
 
 class FakeGH:
-    def __init__(self, assets=(), release_exists=True, fail_upload=False):
+    def __init__(self, assets=(), release_exists=True, fail_upload=False, view_error="release not found"):
+        self.view_error = view_error
         self.calls, self.assets, self.exists, self.fail_upload = [], list(assets), release_exists, fail_upload
 
     def __call__(self, args, capture_output, text, check):
         self.calls.append(args)
         if args[:3] == ["gh", "release", "view"] and "--json" in args:
-            return SimpleNamespace(returncode=0 if self.exists else 1, stdout="\n".join(self.assets))
+            return SimpleNamespace(returncode=0 if self.exists else 1, stdout="\n".join(self.assets), stderr="" if self.exists else self.view_error)
         if args[:3] == ["gh", "release", "view"]:
-            return SimpleNamespace(returncode=0 if self.exists else 1, stdout="")
+            return SimpleNamespace(returncode=0 if self.exists else 1, stdout="", stderr="" if self.exists else self.view_error)
         if args[:3] == ["gh", "release", "create"]:
             self.exists = True
         if args[:3] == ["gh", "release", "download"]:
@@ -48,3 +49,13 @@ def test_push_failure_is_fatal_not_swallowed(env):
     p = ledger.ledger_path("2026-09-22"); p.parent.mkdir(parents=True); p.write_bytes(b"PAR1")
     with pytest.raises(RuntimeError):
         store.push("2026-09-22", FakeGH(fail_upload=True))
+
+
+def test_a_missing_release_is_an_empty_store_but_an_outage_is_an_error(env):
+    assert store.remote_days(FakeGH(release_exists=False)) == []
+    outage = FakeGH(release_exists=False, view_error="HTTP 502: Bad Gateway")
+    with pytest.raises(store.StoreError, match="502"):
+        store.remote_days(outage)
+    with pytest.raises(store.StoreError):
+        store.push("2026-09-22", outage)
+    assert not [c for c in outage.calls if c[2] in ("create", "upload")]

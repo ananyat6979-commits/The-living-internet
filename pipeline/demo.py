@@ -18,6 +18,8 @@ START = date(2026, 6, 1)
 def spec_for(day: str) -> dict:
     d, T = date.fromisoformat(day), TARGET.isoformat()
     s = {"steady/lib": {"id": 11, "events": 30, "actors": 4, "types": {"PushEvent": 5, "IssuesEvent": 2, "WatchEvent": 3}},
+         # busy every day, so that the target day's extra activity stays inside the volume rule
+         "mono/platform": {"id": 13, "events": 400, "actors": 12, "types": {"PushEvent": 5, "PullRequestEvent": 2, "IssueCommentEvent": 2}},
          "hum/notes": {"id": 12, "events": 14, "actors": 3, "types": {"PushEvent": 4, "IssueCommentEvent": 3}}}
     if d < START + timedelta(20):
         s["ghost/oldtool"] = {"id": 22, "events": 60, "actors": 4, "types": {"PushEvent": 5, "IssuesEvent": 1, "IssueCommentEvent": 2}}
