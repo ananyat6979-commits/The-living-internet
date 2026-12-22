@@ -43,3 +43,10 @@ def test_count_lines_matches_accepted_when_every_row_is_well_formed(tmp_path):
     con = ingest.connect()
     acc = ingest.load_day(con, str(p), "2026-09-22")
     assert acc["lines_read"] == 37 == acc["accepted"]
+
+
+def test_a_last_line_without_a_newline_is_counted(tmp_path):
+    p = tmp_path / "x.json.gz"
+    with gzip.open(p, "wb") as fh:
+        fh.write(b'{"id":"1"}\n{"id":"2"}')
+    assert ingest.count_lines(str(p)) == 2

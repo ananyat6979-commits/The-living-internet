@@ -44,9 +44,12 @@ def count_lines(glob_pattern: str) -> int:
     import gzip
     total = 0
     for path in sorted(globmod.glob(glob_pattern)):
+        last = b"\n"
         with gzip.open(path, "rb") as fh:
             for chunk in iter(lambda: fh.read(1 << 20), b""):
                 total += chunk.count(b"\n")
+                last = chunk[-1:]
+        total += last != b"\n"                      # a final line without a newline is still a line
     return total
 
 
@@ -88,5 +91,5 @@ def load_day(con, glob: str, date: str) -> dict:
         "lines_read": int(lines),
         "accepted": int(accepted),
         "off_day": int(off_day),
-        "rejected": int(max(0, lines - accepted_all)),
+        "rejected": abs(int(lines - accepted_all)),   # a mismatch either way counts against the reject limit
     }
