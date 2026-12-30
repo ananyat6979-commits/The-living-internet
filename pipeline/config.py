@@ -20,7 +20,7 @@ class Method:
     min_distinct_actors_today: int = 2  # one actor alone is a script, not a scene
     # --- baseline ---
     baseline_days: int = 28             # window that defines "normal"
-    min_baseline_days_observed: int = 14  # need this many days of ledger coverage for the repo's window
+    min_baseline_days_observed: int = 14  # recorded days since we first saw the repo, before we say what is usual for it
     # --- growth / spike ---
     min_fold: float = 4.0
     min_absolute_excess: int = 30
@@ -44,7 +44,7 @@ class Method:
     lure_name_pattern: str = r"activat(or|ion)|massgrave|kms[-_]?(auto|pico)|crack(ed)?([-_.]|$)|key[-_]?gen|serial[-_]?key|cheat|aimbot|wallhack|spoofer|executor|(trading|sniper|arbitrage|mev)[-_]?bot|fl[-_]studio|windows[-_]animated|free[-_]download"
     # --- bot / automation suppression ---
     bot_login_suffixes: tuple = ("[bot]", "-bot", "_bot")   # matched on login
-    max_top_actor_share: float = 0.80   # one actor > 80% of a repo's events => automation-shaped
+    max_top_actor_share: float = 0.80   # one actor made 80% or more of a repo's events => automation-shaped
     # --- selection ---
     diversity_penalty: float = 0.35     # per already-featured archetype in the last 7 days
     ledger_min_coverage_days: int = 14  # below this we say "warming up" instead of finding resurrections

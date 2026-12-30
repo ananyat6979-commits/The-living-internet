@@ -46,7 +46,7 @@ def build_resurrection(r, day):
         f"On {day} we recorded {plural(r['events'], 'public event')} from {plural(r['actors'], 'account')}.",
         "events_today", int(r["events"]), "events", _ev("day = target", day, rid))
     c["shape"] = Claim(f"res:{rid}:shape", "observed",
-        f"{plural(r['pushes'], 'push')} were pushes, {plural(r['pull_requests'], 'pull-request event')}, {plural(r['issues'], 'issue event')}, {plural(r['comments'], 'comment')}.",
+        f"Among them: {plural(r['pushes'], 'push', 'pushes')}, {plural(r['pull_requests'], 'pull-request event')}, {plural(r['issues'], 'issue event')}, {plural(r['comments'], 'comment')}.",
         "event_mix", f"{r['pushes']}/{r['pull_requests']}/{r['issues']}/{r['comments']}", "events", _ev("day = target", day, rid))
     c["interp"] = Claim(f"res:{rid}:interp", "interpretation",
         "That is a return of public activity after a long stretch of none.")
@@ -69,8 +69,10 @@ def build_growth(r, day):
     c["today"] = Claim(f"gro:{rid}:today", "observed",
         f"On {day} we recorded {plural(r['events'], 'public event')} for {name}, from {plural(r['actors'], 'account')}.",
         "events_today", int(r["events"]), "events", _ev("day = target", day, rid), repo_name=name)
+    days = fmt_int(r["baseline_days_used"])
+    span = f"{days} recorded days since we first saw it" if r["starts_at_first_seen"] else f"{days} previous days we have on record"
     c["base"] = Claim(f"gro:{rid}:base", "observed",
-        f"Across the {fmt_int(r['baseline_days_used'])} previous days we have on record, it averaged {r['baseline_mean']:.1f} events a day (days it was silent count as zero).",
+        f"Across the {span}, it averaged {r['baseline_mean']:.1f} events a day (days it was silent count as zero).",
         "baseline_mean", round(float(r["baseline_mean"]), 2), "events/day", _ev(f"mean over {int(r['baseline_days_used'])} observed days, silent days = 0", day, rid))
     c["fold"] = Claim(f"gro:{rid}:fold", "derived",
         f"That is {fmt_fold(r['fold'])} its usual level, {fmt_int(r['excess'])} events above it.",

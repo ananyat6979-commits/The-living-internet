@@ -7,8 +7,8 @@ Key correctness properties
 --------------------------
 * Silence is real: the baseline is computed over every calendar day in the window with
   missing repo-days counted as 0 (not skipped).
-* A repo needs enough ledger COVERAGE before we judge it (warm-up guard). Without
-  history we say so; we never invent a baseline.
+* A repo's baseline starts on the day we first saw it. The days before that are not silence: the
+  repo may not have existed. It needs enough recorded days since then before we judge it.
 * Percentile is computed against the OTHER repos of comparable scale that day (same log10 event band),
   not against all repos, and a repo below METHOD.min_percentile is never a growth story. "Unusual for a repo like this", not "bigger than a tiny repo".
 """
@@ -19,8 +19,8 @@ from .config import METHOD as M
 
 def cov_expr(day: str) -> str:
     """Number of distinct ledger days actually observed inside the baseline window.
-    The baseline mean divides by THIS, never by a fixed window length: days we never
-    observed are unknown, not zero. (Days we observed with no rows for a repo ARE zero.)"""
+    A baseline mean never divides by a fixed window length: days we never observed are
+    unknown, not zero. (Days we observed with no rows for a repo ARE zero, from the day we first saw it.)"""
     return (f"(SELECT count(DISTINCT day) FROM ledger WHERE day < CAST('{day}' AS DATE) "
             f"AND day >= CAST('{day}' AS DATE) - {M.baseline_days})")
 
@@ -51,8 +51,25 @@ def _base_cte(day: str) -> str:
         WHERE day <  CAST('{day}' AS DATE)
           AND day >= CAST('{day}' AS DATE) - {M.baseline_days}
         GROUP BY repo_id
+    ),
+    {_observed_days_cte()},
+    first_seen AS (
+        SELECT repo_id, min(day) AS first_day FROM ledger
+        WHERE day <= CAST('{day}' AS DATE) AND repo_id IN (SELECT repo_id FROM today) GROUP BY repo_id
+    ),
+    span AS (   -- recorded days before `day`, inside the window and not earlier than the repo's first day
+        SELECT f.repo_id, least({cov_expr(day)}, now.n - was.n) AS days,
+               now.n - was.n < {cov_expr(day)}                  AS starts_at_first_seen
+        FROM first_seen f JOIN observed was ON was.day = f.first_day
+        JOIN observed now ON now.day = CAST('{day}' AS DATE)
     )
     """
+
+
+def recorded_days_since_first_seen(con, repo_id: int, day: str) -> int:
+    return int(con.execute(
+        "SELECT count(DISTINCT day) FROM ledger WHERE day < CAST(? AS DATE) AND day >= (SELECT min(day) FROM ledger WHERE repo_id = ?)",
+        [day, repo_id]).fetchone()[0])
 
 
 def growth(con, day: str) -> list[dict]:
@@ -61,11 +78,12 @@ def growth(con, day: str) -> list[dict]:
     , scored AS (
         SELECT t.repo_id, t.repo_name, t.events, t.actors, t.human_like_actors, t.top_actor_share,
                t.pushes, t.pull_requests, t.issues, t.comments, t.forks, t.stars, t.releases,
-               COALESCE(w.win_events, 0) * 1.0 / {cov_expr(day)}       AS baseline_mean,
-               {cov_expr(day)}                                         AS baseline_days_used,
+               COALESCE(w.win_events, 0) * 1.0 / greatest(p.days, 1)   AS baseline_mean,
+               p.days                                                  AS baseline_days_used,
+               p.starts_at_first_seen,
                COALESCE(w.active_days, 0)                                AS active_days,
                floor(log10(greatest(t.events,1)))                        AS band
-        FROM today t LEFT JOIN win w USING (repo_id)
+        FROM today t JOIN span p USING (repo_id) LEFT JOIN win w USING (repo_id)
         WHERE t.events >= {M.min_events_today} AND t.actors >= {M.min_distinct_actors_today}
           AND {cov_expr(day)} >= {M.min_baseline_days_observed}
     ), ranked AS (
@@ -79,6 +97,7 @@ def growth(con, day: str) -> list[dict]:
            s.peers_below * 1.0 / s.peer_n                               AS peer_percentile
     FROM ranked s
     WHERE s.active_days >= 3
+      AND s.baseline_days_used >= {M.min_baseline_days_observed}
       AND s.peer_n >= {M.min_peers}
       AND s.peers_below >= {M.min_percentile} * s.peer_n
       AND s.events / greatest(s.baseline_mean, 0.5) >= {M.min_fold}
@@ -119,14 +138,17 @@ def resurrection(con, day: str) -> list[dict]:
 
 
 def graveyard(con, day: str) -> list[dict]:
-    """Once meaningfully active, now observed-silent for a long time. (Shown in the Graveyard, never the daily story.)"""
+    """Once meaningfully active, now observed-silent for a long time. (Shown in the Graveyard, never the daily story.)
+    The list follows the stories: no repo where one account made most of the events, none without an account that
+    looks human, and no name we do not feature. `top_actor_share` adds up each day's busiest account."""
     q = f"""
     WITH hist AS (
         SELECT repo_id, arg_max(repo_name, day) FILTER (WHERE repo_name IS NOT NULL) AS repo_name,   -- latest known name
                max(day) AS last_day, min(day) AS first_day,
                count(*) AS active_days, max(events) AS peak_events, sum(events) AS total_events,
                arg_max(day, events * 1000000 - CAST(epoch(day) / 86400 AS BIGINT)) AS peak_day,   -- ties: EARLIEST day, never arbitrary
-               max(actors) AS peak_actors
+               max(actors) AS peak_actors, max(human_like_actors) AS human_like_actors,
+               sum(top_actor_share * events) / sum(events) AS top_actor_share
         FROM ledger WHERE day <= CAST('{day}' AS DATE) GROUP BY repo_id
     ),
     {_observed_days_cte()}
@@ -137,6 +159,8 @@ def graveyard(con, day: str) -> list[dict]:
     WHERE peak_events >= {M.graveyard_min_peak_events}
       AND now.n - was.n >= {M.graveyard_min_silent_days}
       AND active_days >= 5
+      AND top_actor_share < {M.max_top_actor_share} AND human_like_actors > 0
+      AND NOT regexp_matches(repo_name, '{M.lure_name_pattern}', 'i')
     ORDER BY total_events DESC, repo_id LIMIT 40
     """
     return _rows(con, q)
@@ -145,15 +169,16 @@ def graveyard(con, day: str) -> list[dict]:
 def fork_burst(con, day: str) -> list[dict]:
     q = _base_cte(day) + f"""
     , base AS (
-        SELECT repo_id, sum(forks) * 1.0 / {cov_expr(day)} AS fork_mean
-        FROM ledger WHERE day < CAST('{day}' AS DATE) AND day >= CAST('{day}' AS DATE) - {M.baseline_days}
-        GROUP BY repo_id
+        SELECT l.repo_id, sum(l.forks) * 1.0 / any_value(p.days) AS fork_mean
+        FROM ledger l JOIN span p USING (repo_id)
+        WHERE l.day < CAST('{day}' AS DATE) AND l.day >= CAST('{day}' AS DATE) - {M.baseline_days}
+        GROUP BY l.repo_id
     )
     SELECT t.repo_id, t.repo_name, t.events, t.actors, t.forks, t.top_actor_share, t.human_like_actors,
            COALESCE(b.fork_mean, 0) AS fork_mean,
            t.forks / greatest(COALESCE(b.fork_mean, 0), 0.5) AS fold
-    FROM today t LEFT JOIN base b USING (repo_id)
-    WHERE {cov_expr(day)} >= {M.min_baseline_days_observed}
+    FROM today t JOIN span p USING (repo_id) LEFT JOIN base b USING (repo_id)
+    WHERE p.days >= {M.min_baseline_days_observed}
       AND t.forks >= {M.fork_min_forks}
       AND t.forks / greatest(COALESCE(b.fork_mean, 0), 0.5) >= {M.fork_min_fold}
     ORDER BY t.forks DESC, t.repo_id LIMIT 30

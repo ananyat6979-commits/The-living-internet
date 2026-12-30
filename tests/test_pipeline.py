@@ -240,7 +240,7 @@ def test_singular_counts_read_grammatically_in_every_published_claim(env):
     from pipeline import claims as claims_mod
     for n, singular, plural_word in [(1, "account", "accounts"), (1, "push", "pushes"), (1, "fork event", "fork events")]:
         assert claims_mod.plural(n, singular, plural_word if plural_word != singular + "s" else None) == f"1 {singular}"
-    for n, singular in [(2, "account"), (0, "account"), (5, "push")]:
+    for n, singular in [(2, "account"), (0, "account"), (5, "comment")]:
         assert claims_mod.plural(n, singular).endswith("s")
 
     backfill(env)
@@ -386,7 +386,7 @@ def test_a_repository_name_is_never_checked_as_our_wording(name):
     from pipeline import claims, stories
     r = {"repo_id": 7, "repo_name": name, "events": 40, "actors": 5, "pushes": 9, "pull_requests": 3, "issues": 2, "comments": 1,
          "silent_days": 60, "unobserved_days": 0, "prior_active_days": 12, "prior_peak": 30, "repo_creates": 1,
-         "baseline_days_used": 28, "baseline_mean": 2.0, "fold": 20.0, "excess": 38, "peers_below": 99, "peer_n": 100, "peer_percentile": 0.99,
+         "baseline_days_used": 28, "starts_at_first_seen": False, "baseline_mean": 2.0, "fold": 20.0, "excess": 38, "peers_below": 99, "peer_n": 100, "peer_percentile": 0.99,
          "forks": 25, "fork_mean": 1.0}
     built = [stories.build_resurrection(r, T), stories.build_growth(r, T), stories.build_fork(r, T),
              stories.build_newcomer(r, T, True), stories.build_newcomer(r, T, False)]
@@ -395,3 +395,66 @@ def test_a_repository_name_is_never_checked_as_our_wording(name):
         assert not any("repo_name" in c.to_dict() for c in story_claims)      # the published shape is unchanged
     with pytest.raises(claims.ClaimError):                                   # our own words are still checked beside a name
         claims.Claim("x", "observed", f"{name} merged work.", "n", 1, "events", {"table": "ledger"}, repo_name=name)
+
+
+def test_a_return_story_counts_pushes_in_plain_words(env):
+    """Regression: every return story said '17 pushs were pushes'."""
+    from pipeline import detect, stories
+    backfill(env)
+    row = next(r for r in detect.resurrection(_detect_con(env), T) if r["repo_name"] == "ghost/oldtool")
+    shape = lambda n: next(c.text for c in stories.build_resurrection({**row, "pushes": n}, T)[0] if c.id.endswith(":shape"))
+    assert shape(17).startswith("Among them: 17 pushes, ") and shape(1).startswith("Among them: 1 push, ")
+
+
+def _steady_since(con, repo_id, name, first_ago, events, today, forks=0, forks_today=0):
+    """Add a repo to a copy of the ledger: `events` a day from `first_ago` days before the target, then `today`."""
+    ledger.attach(con)                                                       # drop what an earlier call added
+    con.execute("CREATE OR REPLACE TABLE l AS SELECT * FROM ledger")
+    con.execute("CREATE OR REPLACE VIEW ledger AS SELECT * FROM l")
+    con.execute(f"""INSERT INTO l
+        SELECT one.* REPLACE ({repo_id} AS repo_id, '{name}' AS repo_name, 9 AS actors, 9 AS human_like_actors, 0.2 AS top_actor_share, d.day AS day,
+               CASE WHEN d.day = CAST('{T}' AS DATE) THEN {today} ELSE {events} END AS events,
+               CASE WHEN d.day = CAST('{T}' AS DATE) THEN {forks_today} ELSE {forks} END AS forks)
+        FROM (SELECT * FROM l LIMIT 1) one, (SELECT DISTINCT day FROM l WHERE day >= CAST('{T}' AS DATE) - {first_ago}) d""")
+
+
+def test_the_days_before_a_repository_was_first_seen_are_not_silence(env):
+    """Regression: a repo first seen 8 days earlier was called 13 times its usual level; since its first day it was 3.7 times."""
+    from pipeline import detect, stories
+    backfill(env)
+    con = _detect_con(env)
+    found = lambda: {r["repo_name"]: r for r in detect.growth(con, T)}
+    old = found()["spike/proj"]
+    assert old["baseline_days_used"] == 28 and not old["starts_at_first_seen"]
+    _steady_since(con, 801, "new/eight-days", 8, 25, 170)
+    assert "new/eight-days" not in found()
+    _steady_since(con, 802, "new/twenty-steady", 20, 45, 170)                # 3.8 times since its first day, 5.3 times over 28 days
+    assert "new/twenty-steady" not in found()
+    _steady_since(con, 803, "new/twenty-loud", 20, 17, 170)
+    loud = found()["new/twenty-loud"]
+    assert (loud["baseline_days_used"], loud["baseline_mean"], loud["fold"]) == (20, 17, 10)
+    base = next(c.text for c in stories.build_growth(loud, T)[0] if c.id.endswith(":base"))
+    assert base.startswith("Across the 20 recorded days since we first saw it, it averaged 17.0 events a day")
+
+
+def test_fork_stories_use_the_same_first_day(env):
+    from pipeline import detect
+    backfill(env)
+    con = _detect_con(env)
+    found = lambda: {r["repo_name"]: r for r in detect.fork_burst(con, T)}
+    _steady_since(con, 811, "new/two-days", 2, 5, 40, 0, 33)
+    assert "new/two-days" not in found()
+    _steady_since(con, 812, "new/twenty-days", 20, 5, 40, 2, 33)
+    assert found()["new/twenty-days"]["fork_mean"] == 2
+
+
+def test_the_quiet_list_leaves_out_what_the_stories_leave_out(env):
+    """Regression: 39 of the first 40 names were machine-made repositories written by one account each."""
+    from pipeline import detect
+    backfill(env)
+    con = _detect_con(env)
+    con.execute("CREATE TABLE l AS SELECT * FROM ledger")
+    con.execute("CREATE OR REPLACE VIEW ledger AS SELECT * FROM l")
+    for rid, name, change in [(821, "one/account", "1.0 AS top_actor_share"), (822, "only/bots", "0 AS human_like_actors"), (823, "free/office-activator", "5 AS actors")]:
+        con.execute(f"INSERT INTO l SELECT * REPLACE ({rid} AS repo_id, '{name}' AS repo_name, {change}) FROM l WHERE repo_id = 44")
+    assert {r["repo_name"] for r in detect.graveyard(con, T)} == {"dead/proj"}

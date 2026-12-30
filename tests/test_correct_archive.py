@@ -65,3 +65,33 @@ def test_a_story_that_fails_the_rules_is_withdrawn_with_its_reason(env):
     entry, latest = _entry(env), _read(env, "latest.json")
     assert not path.exists() and entry["id"] is None and entry["held_reason"].startswith("withdrawn:The repository did not stand out")
     assert latest["story_id"] is None and latest["held_reason"] == entry["held_reason"]
+
+
+def test_a_first_seen_story_is_withdrawn_when_a_later_day_shows_it_earlier(env):
+    con = _published(env)
+    path = env["out"] / f"stories/{DAY}.json"
+    path.write_text(json.dumps({**json.loads(path.read_text(encoding="utf-8")), "archetype": "newcomer", "repo_id": 11}), encoding="utf-8")
+    assert correct_archive.correct(con, env["out"], write=False)[0]["reason"].endswith("had appeared before.")
+
+
+def test_days_recorded_later_are_added_to_the_chart_and_the_note_says_so(env):
+    con = _published(env)
+    path = env["out"] / f"stories/{DAY}.json"
+    before = json.loads(path.read_text(encoding="utf-8"))
+    path.write_text(json.dumps({**before, "series": [{**p, "e": None} if p["d"] == "2026-09-01" else p for p in before["series"]]}), encoding="utf-8")
+    correct_archive.correct(con, env["out"], write=True)
+    after = _read(env, f"stories/{DAY}.json")
+    assert after.pop("correction") == correct_archive.FILLED_NOTE and after == before
+
+
+def test_the_archive_is_checked_once_after_the_rules_change(env):
+    assert not correct_archive.rules_changed(env["out"])                    # nothing published yet
+    con = _published(env)
+    assert not correct_archive.rules_changed(env["out"])
+    status, quiet = env["out"] / "status.json", env["out"] / "graveyard.json"
+    good = _read(env, "graveyard.json")
+    status.write_text(json.dumps({**_read(env, "status.json"), "engine_version": "0.9.0"}), encoding="utf-8")
+    quiet.write_text(json.dumps({"date": DAY, "rows": []}), encoding="utf-8")
+    assert correct_archive.rules_changed(env["out"])
+    correct_archive.correct(con, env["out"], write=True)
+    assert not correct_archive.rules_changed(env["out"]) and _read(env, "graveyard.json") == good and good["rows"]

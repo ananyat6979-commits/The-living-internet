@@ -98,9 +98,10 @@ Dependabot proposes updates to the workflow's actions and the site's packages.
 - **Claims:** every sentence is a typed claim (`observed`, `derived`, `interpretation`, `unknown`) with evidence attached. The compiler *rejects* wording the stream cannot support: "commits", "merged", "decided", "abandoned", "collaborated", place names, "midnight". These are tested.
 - **Receipts:** each story ships real GitHub event ids with the archive file and hash each lives in, so a sceptic can `zcat | grep` them. Account names are not published.
 - **Fail closed:** a day publishes only if all 24 hourly files are present, gzip-valid and >99% parseable. Otherwise the previous state stays live and says so. Failed updates never replace good ones.
-- **Silence is measured:** the ledger keeps every repo-day, so "N observed-silent days" is a query. Days before our record began, and days missing from it, are *unknown*, never zero; the baseline and the silence count use observed days only.
+- **Silence is measured:** the ledger keeps every repo-day, so "N observed-silent days" is a query. Days before our record began, and days missing from it, are *unknown*, never zero; the baseline and the silence count use observed days only. A baseline starts on the day a repository was first seen, and it needs 14 recorded days before anything is called unusual.
 - **A changed feed is not a story:** all 24 files can arrive while the archive itself carries far fewer events. If the day's total is outside 0.5 to 2 times the recorded median, no story is chosen and the page says why.
-- **Automation is not a human moment:** repos dominated by one account, or where every name looks like a bot, are recorded but never chosen as the day's story.
+- **Automation is not a human moment:** repos dominated by one account, or where every name looks like a bot, are recorded but never chosen as the day's story, and never listed among the repositories that went quiet.
+- **Old stories follow new rules:** when a rule or a wording changes, `ENGINE_VERSION` is raised and the next run checks every published story again (`pipeline.correct_archive`). A story that no longer passes is withdrawn with its reason. A day that was recorded late is taken into account at that moment, not before.
 - **No fake liveness:** the pulse reports missing hours as `partial`; if there is nothing, it says `unavailable`. GH Archive lags by hours, and the UI says "a few hours ago".
 
 ## What "automatic" means

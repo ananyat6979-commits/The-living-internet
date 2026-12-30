@@ -37,6 +37,8 @@ describe("the record", () => {
   it("counts every withdrawn story, also one with a reason it does not know", () => {
     expect(withdrawals(["withdrawn:The feed carried 0.1 times", "withdrawn:The feed carried 2 times", "withdrawn:Something new", "warming_up:1/14", null]))
       .toEqual([["The whole feed was far off its usual size", 2], ["Another reason", 1]]);
+    expect(withdrawals(["withdrawn:We had seen the repository for only 8 recorded days, too few to know what is usual for it.",
+      "withdrawn:A day that we recorded later shows that the repository had appeared before."]).map(([cause]) => cause)).not.toContain("Another reason");
   });
 });
 
