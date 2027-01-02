@@ -56,6 +56,13 @@ def evidence_sample(con, repo_id: int, day: str, source, limit: int = 40) -> dic
                        for i, t, ty, a, h in rows]}
 
 
+def graveyard_rows(con, day: str) -> list[dict]:
+    return [{"repo_id": int(r["repo_id"]), "repo": r["repo_name"], "silent_days": int(r["silent_days"]),
+             "peak_events": int(r["peak_events"]), "peak_day": str(r["peak_day"]), "first_day": str(r["first_day"]),
+             "last_day": str(r["last_day"]), "active_days": int(r["active_days"]), "total_events": int(r["total_events"])}
+            for r in detect.graveyard(con, day)]
+
+
 def process_day(day: str, source, *, out: Path = OUT, con=None):
     con = con or ingest.connect()
     acct = ingest.load_day(con, source.glob(), day)
@@ -79,10 +86,6 @@ def process_day(day: str, source, *, out: Path = OUT, con=None):
     if chosen and not volume["comparable"]:
         chosen, held = None, f"volume_break:{volume['ratio']}"
 
-    gy = [{"repo_id": int(r["repo_id"]), "repo": r["repo_name"], "silent_days": int(r["silent_days"]),
-           "peak_events": int(r["peak_events"]), "peak_day": str(r["peak_day"]), "first_day": str(r["first_day"]),
-           "last_day": str(r["last_day"]), "active_days": int(r["active_days"]), "total_events": int(r["total_events"])}
-          for r in detect.graveyard(con, day)]
     wld = worldmod.build_world(con, day, include_ids=[chosen["repo_id"]] if chosen else [])
     extras = None
     if chosen:
@@ -90,7 +93,7 @@ def process_day(day: str, source, *, out: Path = OUT, con=None):
     newest = _read(out / "latest.json", {}).get("date", "")
     arts = publish.build_artifacts(day=day, source=source, accounting=acct, day_totals=day_totals, hourly=hourly,
                                    top_repos=[], chosen=chosen, candidates=cands, held_reason=held, birth_health=health, volume=volume,
-                                   ledger_days=n_days, graveyard_rows=gy, history_rows=_history(con, max(day, newest)),
+                                   ledger_days=n_days, graveyard_rows=graveyard_rows(con, day), history_rows=_history(con, max(day, newest)),
                                    prior_stories=prior, world=wld, extras=extras)
     publish.promote(publish.archive_only(arts, day) if day < newest else arts, out)
     return {"status": "published", "date": day, "events": day_totals["events"], "story": chosen["id"] if chosen else None, "held": held}

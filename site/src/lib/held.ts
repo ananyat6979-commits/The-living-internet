@@ -15,7 +15,9 @@ export function explainHeld(code: string | null): Held {
 
 const CAUSES: [string, RegExp][] = [
   ["The whole feed was far off its usual size", /feed carried/],
-  ["It did not stand out enough from repositories its size", /stand out/],
+  ["It did not stand out enough from its own past or from repositories its size", /stand out/],
+  ["It had appeared before the day we called its first", /appeared before/],
+  ["It was too new for us to know what is usual for it", /too few to know/],
   ["The silence included days that were never recorded", /silence counted/],
   ["The name advertises something the site will not feature", /name of the repository/],
 ];

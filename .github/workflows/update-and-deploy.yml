@@ -55,6 +55,9 @@ jobs:
           key: ledger-none
           restore-keys: ledger-
 
+      - name: Check the published stories again if the rules changed
+        run: python -m pipeline.correct_archive --write --if-rules-changed
+
       - name: "Daily story (exit 3 means held: incomplete or invalid day; previous state untouched)"
         id: daily
         env:

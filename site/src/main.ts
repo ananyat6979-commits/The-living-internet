@@ -120,7 +120,7 @@ function withdrawn(b: Bundle): HTMLElement | null {
   };
   return h("section", { id: "withdrawn", class: "w" },
     h("h2", {}, `${fmt(count)} of ${fmt(count + published)} stories were withdrawn`),
-    h("p", { class: "lead" }, "In December 2026 the rules were corrected and every story published until then was tested again. A withdrawn day stays in the record with its reason."),
+    h("p", { class: "lead" }, "When a rule is corrected, every story published until then is tested again. A withdrawn day stays in the record with its reason."),
     h("div", { class: "causes" }, row("Still published", published, true), causes.map(([text, n]) => row(text, n, false))));
 }
 
@@ -142,14 +142,14 @@ function method(b: Bundle): HTMLElement {
   const m = b.method, st = b.status, percent = (key: string, digits: number) => (Number(m[key]) * 100).toFixed(digits);
   const list = (rows: [string, string][]) => h("dl", {}, rows.flatMap(([k, v]) => [h("dt", {}, k), h("dd", {}, v)]));
   return h("section", { id: "method", class: "w" }, h("h2", {}, "How a story is chosen"),
-    h("p", { class: "lead" }, "A program picks at most one repository a day. “Usual” is its average over the days on record, counting its silent days as zero and leaving out days that were never recorded."),
+    h("p", { class: "lead" }, `A program picks at most one repository a day. “Usual” is its average over the last ${m["baseline_days"]} days, starting no earlier than the day we first saw it. Silent days count as zero, and days that were never recorded are left out.`),
     h("div", { class: "columns" },
       h("div", {}, h("h3", {}, "The rules"), list([
-        ["Busier than usual", `At least ${m["min_fold"]} times usual and ${m["min_absolute_excess"]} events above it, and ahead of ${percent("min_percentile", 1)}% of repositories its size that day.`],
+        ["Busier than usual", `At least ${m["min_fold"]} times usual and ${m["min_absolute_excess"]} events above it, and ahead of ${percent("min_percentile", 1)}% of repositories its size that day. We need ${m["min_baseline_days_observed"]} recorded days since we first saw it.`],
         ["Active again", `${m["resurrection_min_events_today"]} or more events after at least ${m["resurrection_min_silent_days"]} recorded days of silence, with ${m["resurrection_min_prior_active_days"]} active days before that.`],
-        ["Copied", `${m["fork_min_forks"]} or more forks in a day, and ${m["fork_min_fold"]} times the usual number.`],
+        ["Copied", `${m["fork_min_forks"]} or more forks in a day, and ${m["fork_min_fold"]} times the usual number, with the same ${m["min_baseline_days_observed"]} recorded days.`],
         ["Any story", `${m["min_events_today"]} or more events from at least ${m["min_distinct_actors_today"]} accounts, and ${m["ledger_min_coverage_days"]} days of record.`],
-        ["Left out", `Repositories where one account made ${percent("max_top_actor_share", 0)}% or more of the events, or where every account looks automated. They stay in the counts.`]])),
+        ["Left out", `Repositories where one account made ${percent("max_top_actor_share", 0)}% or more of the events, or where every account looks automated. This goes for the stories and for the list of repositories that went quiet. They stay in the counts.`]])),
       h("div", {}, h("h3", {}, "The last update"), list([
         ["Day", st.source_date], ["Hourly files", st.hours], ["Events", fmt(st.events)],
         ["Lines rejected", `${fmt(st.rejected_lines)}. A day above 1% is not published.`],
